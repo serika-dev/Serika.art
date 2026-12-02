@@ -83,7 +83,7 @@ export default function ImageDetailContent({ initialImage, imageId, headline, su
   const [showEditTagSuggestions, setShowEditTagSuggestions] = useState(false);
   const [editDescription, setEditDescription] = useState('');
   const [editSource, setEditSource] = useState('');
-  const [editRating, setEditRating] = useState<'safe' | 'questionable' | 'explicit'>('safe');
+  const [editRating, setEditRating] = useState<'safe' | 'sensitive' | 'questionable' | 'explicit'>('safe');
   const [editIsAIGenerated, setEditIsAIGenerated] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -451,6 +451,7 @@ export default function ImageDetailContent({ initialImage, imageId, headline, su
   const getRatingColor = (rating: string) => {
     switch (rating) {
       case 'safe': return 'bg-green-500/10 text-green-400 border-green-500/20';
+      case 'sensitive': return 'bg-sky-500/10 text-sky-400 border-sky-500/20';
       case 'questionable': return 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20';
       case 'explicit': return 'bg-red-500/10 text-red-400 border-red-500/20';
       default: return 'bg-muted text-muted-foreground';
@@ -1053,6 +1054,7 @@ export default function ImageDetailContent({ initialImage, imageId, headline, su
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="safe">Safe</SelectItem>
+                  <SelectItem value="sensitive">Sensitive</SelectItem>
                   <SelectItem value="questionable">Questionable</SelectItem>
                   <SelectItem value="explicit">Explicit</SelectItem>
                 </SelectContent>

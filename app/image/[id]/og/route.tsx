@@ -54,8 +54,8 @@ export async function GET(
     const favorites = image.favorites || 0;
 
     // Rating styling
-    const ratingColor = image.rating === 'safe' ? '#22c55e' : image.rating === 'sketchy' ? '#eab308' : '#ef4444';
-    const ratingLabel = image.rating === 'safe' ? 'Safe' : image.rating === 'sketchy' ? 'Sketchy' : 'Explicit';
+    const ratingColor = image.rating === 'safe' ? '#22c55e' : image.rating === 'sensitive' ? '#38bdf8' : image.rating === 'questionable' ? '#eab308' : '#ef4444';
+    const ratingLabel = image.rating === 'safe' ? 'Safe' : image.rating === 'sensitive' ? 'Sensitive' : image.rating === 'questionable' ? 'Questionable' : 'Explicit';
 
     // Build title
     let title = characterTags.length > 0 ? characterTags.join(', ') : allTags.slice(0, 3).join(', ') || 'Artwork';

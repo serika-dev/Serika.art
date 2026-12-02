@@ -188,7 +188,7 @@ const ERRORS: [number, string, string][] = [
   [400, 'INVALID_FILE_TYPE', 'Unsupported file format'],
   [400, 'FILE_TOO_LARGE', 'File exceeds 50MB'],
   [400, 'NOT_ENOUGH_TAGS', 'Fewer than 5 distinct tags on an upload'],
-  [400, 'INVALID_RATING', 'Rating is not safe, questionable or explicit'],
+  [400, 'INVALID_RATING', 'Rating is not safe, sensitive, questionable or explicit'],
   [401, 'UNAUTHORIZED', 'Missing or invalid API key'],
   [403, 'FORBIDDEN', 'Key lacks the permission, or you may not act on this post'],
   [404, 'NOT_FOUND', 'No such resource'],

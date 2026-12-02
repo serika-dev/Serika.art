@@ -15,7 +15,7 @@ declare global {
   }
 }
 
-export type AdRating = 'safe' | 'questionable' | 'explicit';
+export type AdRating = 'safe' | 'sensitive' | 'questionable' | 'explicit';
 export type AdVariant = 'inline' | 'banner' | 'sidebar'; // inline = grid card, banner = full-width row, sidebar = compact sidebar block
 
 export interface AdSlotProps {
@@ -32,7 +32,7 @@ export interface AdSlotProps {
 /** How long an ExoClick slot may stay empty, once the script is there, before it counts as unfilled. */
 const EXOCLICK_FILL_TIMEOUT_MS = 8000;
 
-/** Only `safe` counts as SFW: questionable and explicit pages get the NSFW zone. */
+/** Only `safe` counts as SFW: sensitive, questionable and explicit pages get the NSFW zone. */
 export const isSafeAdRating = (rating: AdRating = 'safe') => rating === 'safe';
 
 // Defaults are the production zones. The SFW default must never be the NSFW zone.

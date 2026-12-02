@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { normalizeTagName } from '@/lib/tagName';
 import { query, withTransaction } from '@/lib/db';
 import { revalidateImagePage } from '@/lib/revalidate';
+import { isRating } from '@/lib/contentFilters';
 
 export async function GET(
   request: NextRequest,
@@ -252,7 +253,7 @@ export async function PATCH(
         updateParams.push(source);
         pIdx++;
       }
-      if (rating !== undefined && ['safe', 'questionable', 'explicit'].includes(rating)) {
+      if (rating !== undefined && isRating(rating)) {
         setClauses.push(`rating = $${pIdx}`);
         updateParams.push(rating);
         pIdx++;

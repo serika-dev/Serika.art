@@ -299,16 +299,19 @@ export async function fetchDanbooruPostsByArtist(
   return fetchDanbooruPostsByTags(artistTag, limit);
 }
 
-export function mapDanbooruRating(rating: string): 'safe' | 'questionable' | 'explicit' {
+/** Danbooru g/s/q/e → safe/sensitive/questionable/explicit (unknown → sensitive, to be careful). */
+export function mapDanbooruRating(rating: string): 'safe' | 'sensitive' | 'questionable' | 'explicit' {
   switch (rating) {
-    case 's':
+    case 'g':
       return 'safe';
+    case 's':
+      return 'sensitive';
     case 'q':
       return 'questionable';
     case 'e':
       return 'explicit';
     default:
-      return 'safe';
+      return 'sensitive';
   }
 }
 

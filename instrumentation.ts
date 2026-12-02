@@ -11,6 +11,10 @@ export async function register() {
     const { startAutotagWorker } = await import('./lib/autotagWorker');
     startAutotagWorker();
   }
+  if (process.env.RATING_CHECK === 'true') {
+    const { startRatingCheckWorker } = await import('./lib/ratingCheckWorker');
+    startRatingCheckWorker();
+  }
   if (process.env.TAG_UNDERSCORE_MIGRATION === 'true') {
     const { startTagUnderscoreMigration } = await import('./lib/tagUnderscoreMigration');
     startTagUnderscoreMigration();

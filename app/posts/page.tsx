@@ -6,7 +6,7 @@ import { listImages, parseImageListParams, resolveTags } from '@/lib/imageSearch
 import { query } from '@/lib/db';
 import { displayTag } from '@/lib/seo';
 import { BLACKLIST_COOKIE, VIEW_COOKIE, parseBlacklist, parseViewPrefs } from '@/lib/viewPrefs';
-import { buildImagesQuery, parseRatingsCookie, DEFAULT_POSTS_PER_PAGE, RATINGS_COOKIE } from '@/lib/postsQuery';
+import { buildImagesQuery, parseRatingsCookie, DEFAULT_POSTS_PER_PAGE, RATINGS_COOKIE, LEGACY_RATINGS_COOKIE } from '@/lib/postsQuery';
 
 // Don't hold the HTML back for a slow listing – the client fetches it instead
 // (by then the server-side query has usually warmed the cache). Crawlers get
@@ -123,7 +123,7 @@ async function getInitialPosts(params: { [key: string]: string | string[] | unde
   // client refetches if its local settings differ).
   const prefs = parseViewPrefs(cookieStore.get(VIEW_COOKIE)?.value);
   const blacklist = parseBlacklist(cookieStore.get(BLACKLIST_COOKIE)?.value);
-  const ratings = parseRatingsCookie(cookieStore.get(RATINGS_COOKIE)?.value);
+  const ratings = parseRatingsCookie(cookieStore.get(RATINGS_COOKIE)?.value, cookieStore.get(LEGACY_RATINGS_COOKIE)?.value);
   // A single artist tag gets a "View artist page" button; knowing that here
   // means it's in the first render instead of popping in (and shifting the page)
   const tagList = first(params.tags) ? first(params.tags).split(',').map((t) => t.trim()).filter(Boolean) : [];

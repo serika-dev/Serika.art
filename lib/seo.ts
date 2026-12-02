@@ -25,7 +25,7 @@ function clip(text: string, max: number): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20)).replace(/[,\s]+$/, '')}…`;
 }
 
-const RATING_LABEL: Record<string, string> = { safe: 'safe', questionable: 'questionable', explicit: 'explicit' };
+const RATING_LABEL: Record<string, string> = { safe: 'safe', sensitive: 'sensitive', questionable: 'questionable', explicit: 'explicit' };
 
 /** Booru-style headline: "hatsune miku (vocaloid) drawn by kuroi". */
 export function postHeadline(tags: TagLike[]): string {

@@ -43,7 +43,7 @@ export interface Image {
   height: number;
   content_type: string;
   contentType?: string;
-  rating: 'safe' | 'questionable' | 'explicit';
+  rating: 'safe' | 'sensitive' | 'questionable' | 'explicit';
   is_ai_generated: boolean;
   isAIGenerated?: boolean;
   source?: string;

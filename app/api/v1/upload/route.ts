@@ -9,6 +9,7 @@ import { detectAiProvenance } from '@/lib/aiProvenance';
 import { revalidateImagePage } from '@/lib/revalidate';
 import { autotagPost, MIN_TAGS } from '@/lib/autotagApply';
 import { isAutotaggerConfigured } from '@/lib/autotagger';
+import { isRating, type Rating } from '@/lib/contentFilters';
 
 const USE_LOCAL_STORAGE = process.env.USE_LOCAL_STORAGE === 'true';
 
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get('file') as File;
     const tagsString = formData.get('tags') as string;
-    let rating = formData.get('rating') as 'safe' | 'questionable' | 'explicit';
+    let rating = formData.get('rating') as Rating;
     const autoTag = formData.get('auto_tag') === 'true';
     let isAIGenerated = formData.get('is_ai_generated') === 'true' || formData.get('isAIGenerated') === 'true';
     const source = formData.get('source') as string || '';
@@ -82,9 +83,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate rating (auto_tag uploads may leave it to the tagger)
-    if (!['safe', 'questionable', 'explicit'].includes(rating) && !(autoTag && !rating)) {
+    if (!isRating(rating) && !(autoTag && !rating)) {
       return apiError(
-        'Invalid rating. Must be: safe, questionable, or explicit',
+        'Invalid rating. Must be: safe, sensitive, questionable, or explicit',
         400,
         'INVALID_RATING'
       );

@@ -2,6 +2,7 @@ import { importQuery, withImportTransaction } from '@/lib/db';
 import { normalizeTagName } from '@/lib/tagName';
 import { autotagImage, type SuggestedTag } from '@/lib/autotagger';
 import { revalidateImagePage } from '@/lib/revalidate';
+import { recordRatingScores } from '@/lib/ratingCheck';
 
 // Applies autotagger predictions to stored posts: used for every new upload
 // and by the backfill worker (lib/autotagWorker.ts). Only adds tags – a tag
@@ -91,9 +92,11 @@ export async function autotagPost(
     data = Buffer.from(await res.arrayBuffer());
   }
 
-  const { tags } = await autotagImage(data);
+  const { tags, ratingScores } = await autotagImage(data);
   const added = await applySuggestedTags(post.id, tags);
-  if (added.length > 0 && revalidate) revalidateImagePage(post.sequentialId);
+  // A post marked safe that the tagger finds suggestive moves to sensitive
+  const raised = await recordRatingScores(post.id, ratingScores);
+  if ((added.length > 0 || raised) && revalidate) revalidateImagePage(post.sequentialId);
   return added;
 }
 
@@ -102,6 +105,30 @@ export async function markAutotagSkipped(imageId: number, reason: string) {
   await importQuery(
     `UPDATE images
      SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('autotaggedAt', NOW(), 'autotagSkipped', $2::text)
+     WHERE id = $1`,
+    [imageId, reason.slice(0, 200)]
+  );
+}
+
+/**
+ * Only the rating check (no tags): used by the rating worker and the sign-in
+ * artwork pool. The thumbnail is plenty for the tagger (it works at 448px).
+ * Returns the stored scores and the new rating if it was raised.
+ */
+export async function checkPostRating(post: { id: number; url: string; thumbnailUrl?: string | null }) {
+  const src = post.thumbnailUrl || post.url;
+  const res = await fetch(src, { signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`Image download failed: HTTP ${res.status}`);
+  const { ratingScores } = await autotagImage(Buffer.from(await res.arrayBuffer()));
+  const raised = await recordRatingScores(post.id, ratingScores);
+  return { ratingScores, raised };
+}
+
+/** Mark a post's rating as checked without scores (unreadable file etc.) so the rating worker skips it. */
+export async function markRatingCheckSkipped(imageId: number, reason: string) {
+  await importQuery(
+    `UPDATE images
+     SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('ratingCheckedAt', NOW(), 'ratingCheckSkipped', $2::text)
      WHERE id = $1`,
     [imageId, reason.slice(0, 200)]
   );

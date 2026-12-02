@@ -500,6 +500,7 @@ function PostsPageContent({ initialQuery, initialData, initialPrefs = DEFAULT_VI
         <div className="space-y-1.5">
           {[
             { rating: 'safe' as Rating, icon: Shield, label: 'Safe', color: 'text-green-400', activeClass: 'border-green-500/50 bg-green-500/10' },
+            { rating: 'sensitive' as Rating, icon: Eye, label: 'Sensitive', color: 'text-sky-400', activeClass: 'border-sky-500/50 bg-sky-500/10' },
             { rating: 'questionable' as Rating, icon: AlertTriangle, label: 'Questionable', color: 'text-yellow-400', activeClass: 'border-yellow-500/50 bg-yellow-500/10' },
             { rating: 'explicit' as Rating, icon: Ban, label: 'Explicit', color: 'text-red-400', activeClass: 'border-red-500/50 bg-red-500/10' },
           ].map(({ rating, icon: Icon, label, color, activeClass }) => (
@@ -826,6 +827,7 @@ function PostsPageContent({ initialQuery, initialData, initialPrefs = DEFAULT_VI
           <div className="scrollbar-hide -mx-4 mt-2.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap px-4 text-xs [&>*]:shrink-0 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {([
               { rating: 'safe' as Rating, label: 'Safe', on: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' },
+              { rating: 'sensitive' as Rating, label: 'Sensitive', on: 'border-sky-500/40 bg-sky-500/10 text-sky-300' },
               { rating: 'questionable' as Rating, label: 'Questionable', on: 'border-amber-500/40 bg-amber-500/10 text-amber-300' },
               { rating: 'explicit' as Rating, label: 'Explicit', on: 'border-rose-500/40 bg-rose-500/10 text-rose-300' },
             ]).map(({ rating, label, on }) => {

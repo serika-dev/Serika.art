@@ -9,6 +9,7 @@ import { requireAuth } from '@/lib/auth';
 import { revalidateImagePage } from '@/lib/revalidate';
 import { autotagPost, MIN_TAGS, sameTagKey } from '@/lib/autotagApply';
 import { isAutotaggerConfigured } from '@/lib/autotagger';
+import { isRating, type Rating } from '@/lib/contentFilters';
 
 const USE_LOCAL_STORAGE = process.env.USE_LOCAL_STORAGE === 'true';
 
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
     } catch {
       tagsData = tagsString?.split(',').map(t => ({ name: t.trim(), type: 'general' })).filter(t => t.name) || [];
     }
-    const rating = formData.get('rating') as 'safe' | 'questionable' | 'explicit';
+    const rating = formData.get('rating') as Rating;
     let isAIGenerated = formData.get('isAIGenerated') === 'true';
     const postAnonymously = formData.get('postAnonymously') === 'true';
     const source = formData.get('source') as string || '';
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!['safe', 'questionable', 'explicit'].includes(rating)) {
+    if (!isRating(rating)) {
       return NextResponse.json(
         { success: false, error: 'Invalid rating' },
         { status: 400 }

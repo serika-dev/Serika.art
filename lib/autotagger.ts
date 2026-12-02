@@ -22,7 +22,8 @@ const CHARACTER_THRESHOLD = parseFloat(process.env.AUTOTAGGER_CHARACTER_THRESHOL
 const MIN_SCORE = 0.2;
 
 export type TagType = 'general' | 'artist' | 'character' | 'copyright' | 'meta';
-export type Rating = 'safe' | 'questionable' | 'explicit';
+export type { Rating } from '@/lib/contentFilters';
+import type { Rating } from '@/lib/contentFilters';
 
 export interface SuggestedTag {
   name: string;
@@ -33,9 +34,13 @@ export interface SuggestedTag {
   isNew: boolean;
 }
 
+export type RatingScores = Record<Rating, number>;
+
 export interface AutotagResult {
   tags: SuggestedTag[];
   rating: { value: Rating; score: number } | null;
+  /** The tagger's confidence for each rating (0–1), or null if it gave none. */
+  ratingScores: RatingScores | null;
 }
 
 export class AutotaggerUnavailableError extends Error {}
@@ -111,8 +116,8 @@ export async function autotagImage(input: Buffer): Promise<AutotagResult> {
 const RATING_KEYS: Record<string, Rating> = {
   'rating:g': 'safe',
   'rating:general': 'safe',
-  'rating:s': 'safe',
-  'rating:sensitive': 'safe',
+  'rating:s': 'sensitive',
+  'rating:sensitive': 'sensitive',
   'rating:q': 'questionable',
   'rating:questionable': 'questionable',
   'rating:e': 'explicit',
@@ -120,7 +125,7 @@ const RATING_KEYS: Record<string, Rating> = {
 };
 
 async function mapPredictions(raw: EvaluateResponse): Promise<AutotagResult> {
-  const ratingScores: Record<Rating, number> = { safe: 0, questionable: 0, explicit: 0 };
+  const ratingScores: RatingScores = { safe: 0, sensitive: 0, questionable: 0, explicit: 0 };
   const predictions: { name: string; score: number; category?: string }[] = [];
 
   for (const [name, score] of Object.entries(raw.tags)) {
@@ -169,5 +174,8 @@ async function mapPredictions(raw: EvaluateResponse): Promise<AutotagResult> {
   return {
     tags,
     rating: best && best[1] > 0 ? { value: best[0], score: Math.round(Math.min(best[1], 1) * 1000) / 1000 } : null,
+    ratingScores: best && best[1] > 0
+      ? (Object.fromEntries(Object.entries(ratingScores).map(([k, v]) => [k, Math.round(Math.min(v, 1) * 1000) / 1000])) as RatingScores)
+      : null,
   };
 }

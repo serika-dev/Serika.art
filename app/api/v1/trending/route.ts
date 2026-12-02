@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { query } from '@/lib/db';
 import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
-import { publicImageFilter, ratingFilter } from '@/lib/contentFilters';
+import { isRating, publicImageFilter, ratingFilter } from '@/lib/contentFilters';
 
 // GET /api/v1/trending - Get trending images and tags
 export async function GET(request: NextRequest) {
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     const period = searchParams.get('period') || 'day'; // day, week, month
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20')));
     const ratingsParam = searchParams.get('ratings') || 'safe';
-    const ratings = ratingsParam.split(',').filter((r) => ['safe', 'questionable', 'explicit'].includes(r));
+    const ratings = ratingsParam.split(',').filter(isRating);
 
     // Calculate date range
     const now = new Date();

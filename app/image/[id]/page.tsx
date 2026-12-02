@@ -146,7 +146,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       // SafeSearch: label adult posts individually so the rest of the site isn't filtered
       ...(seo.isAdult && { rating: 'adult' }),
       // Discord embed accent colour + article metadata
-      'theme-color': image.rating === 'safe' ? '#22c55e' : image.rating === 'questionable' ? '#eab308' : '#ef4444',
+      'theme-color': image.rating === 'safe' ? '#22c55e' : image.rating === 'sensitive' ? '#38bdf8' : image.rating === 'questionable' ? '#eab308' : '#ef4444',
       'og:locale': 'en_US',
       'article:published_time': new Date(image.createdAt).toISOString(),
       'article:author': artistTags[0] || 'Anonymous',

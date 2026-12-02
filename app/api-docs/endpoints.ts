@@ -17,7 +17,7 @@ export const endpoints: Endpoint[] = [
       { name: 'page', type: 'integer', default: '1', description: 'Page number for pagination.' },
       { name: 'limit', type: 'integer', default: '20', description: 'Results per page. Min: 1, Max: 100.' },
       { name: 'tags', type: 'string', description: 'Comma-separated tag names. Only images matching ALL tags are returned (intersection).' },
-      { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings: safe, questionable, explicit.' },
+      { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings: safe, sensitive, questionable, explicit. Sensitive is suggestive but not explicit.' },
       { name: 'sort', type: 'string', default: 'newest', description: 'Sort order: newest, oldest, popular, favorites, views, random.' },
       { name: 'ai', type: 'boolean', description: 'Set to true to only return AI-generated images.' },
       { name: 'q', type: 'string', description: 'Full-text search across tags, descriptions, and usernames.' },
@@ -295,7 +295,7 @@ Response headers:
     body: [
       { name: 'file', type: 'File', required: true, description: 'Image file. Supported: JPEG, PNG, GIF, WebP. Max: 100MB.' },
       { name: 'tags', type: 'string', required: true, description: 'JSON array of tag objects or comma-separated string. Min 5, Max 100 tags (with auto_tag=true, predicted tags count towards the 5).' },
-      { name: 'rating', type: 'string', required: true, description: 'Content rating: safe, questionable, or explicit. With auto_tag=true it may be omitted and the predicted rating is used.' },
+      { name: 'rating', type: 'string', required: true, description: 'Content rating: safe, sensitive, questionable, or explicit (sensitive = suggestive, not explicit). With auto_tag=true it may be omitted and the predicted rating is used.' },
       { name: 'auto_tag', type: 'boolean', default: 'false', description: 'Run the autotagger and add its confident tag predictions to the ones you send (see POST /api/v1/autotag).' },
       { name: 'is_ai_generated', type: 'boolean', default: 'false', description: 'Whether the image is AI-generated.' },
       { name: 'source', type: 'string', description: 'Original source URL.' },
@@ -395,7 +395,7 @@ Response headers:
   -F "file=@image.jpg"`,
     notes: [
       'Predictions scoring below 0.2 are not returned.',
-      'Ratings map Danbooru general/sensitive → safe, questionable → questionable, explicit → explicit.',
+      'Ratings map Danbooru general → safe, sensitive → sensitive, questionable → questionable, explicit → explicit.',
     ],
   },
   {

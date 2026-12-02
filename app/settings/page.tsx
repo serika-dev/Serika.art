@@ -346,6 +346,18 @@ export default function SettingsPage() {
                   <Button
                     variant="outline"
                     size="sm"
+                    onClick={() => handleRatingToggle('sensitive')}
+                    className={cn(
+                      "rounded-xl gap-2",
+                      defaultRatings.includes('sensitive') && "bg-sky-500/10 border-sky-500/50 text-sky-400"
+                    )}
+                  >
+                    <Eye className="h-4 w-4" />
+                    Sensitive
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => handleRatingToggle('questionable')}
                     className={cn(
                       "rounded-xl gap-2",
@@ -595,6 +607,7 @@ export default function SettingsPage() {
                       keysToRemove.forEach(key => localStorage.removeItem(key));
                       // Clear rating cookie
                       document.cookie = 'serika_ratings=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+                      document.cookie = 'serika_ratings2=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
                       document.cookie = 'serika_view=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
                       document.cookie = 'serika_bl=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
                       window.location.reload();

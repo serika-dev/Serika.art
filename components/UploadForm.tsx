@@ -19,10 +19,10 @@ import { detectAiProvenance, type AiProvenance } from '@/lib/aiProvenance';
 
 type TagType = 'general' | 'artist' | 'character' | 'copyright' | 'meta';
 type TagData = { name: string; type: TagType };
-type Rating = 'safe' | 'questionable' | 'explicit';
+type Rating = 'safe' | 'sensitive' | 'questionable' | 'explicit';
 type SuggestedTag = TagData & { score: number; recommended: boolean; isNew: boolean };
 
-const RATING_ORDER: Rating[] = ['safe', 'questionable', 'explicit'];
+const RATING_ORDER: Rating[] = ['safe', 'sensitive', 'questionable', 'explicit'];
 // Keep in sync with MIN_TAGS in lib/autotagApply.ts (the server enforces it)
 const MIN_TAGS = 5;
 
@@ -555,8 +555,8 @@ export default function UploadForm() {
                 {/* Rating */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Content Rating</Label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['safe', 'questionable', 'explicit'] as const).map((r) => (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {RATING_ORDER.map((r) => (
                       <button
                         key={r}
                         type="button"
@@ -572,6 +572,9 @@ export default function UploadForm() {
                       </button>
                     ))}
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Safe means nothing suggestive at all. Suggestive but not explicit is Sensitive.
+                  </p>
                   {suggestedRating && (
                     <p className="text-xs text-muted-foreground font-medium">
                       Suggested: <span className="font-bold uppercase tracking-wider">{suggestedRating.value}</span>{' '}
