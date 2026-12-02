@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { query } from '@/lib/db';
 import { normalizeTagName } from '@/lib/tagName';
+import { suggestedRating } from '@/lib/ratingRules';
 
 // Client for an autotagger service speaking the Danbooru autotagger API
 // (https://github.com/danbooru/autotagger):
@@ -170,12 +171,15 @@ async function mapPredictions(raw: EvaluateResponse): Promise<AutotagResult> {
     });
   }
 
-  const best = (Object.entries(ratingScores) as [Rating, number][]).sort((a, b) => b[1] - a[1])[0];
+  const hasRating = Object.values(ratingScores).some((v) => v > 0);
+  const scores = hasRating
+    ? (Object.fromEntries(Object.entries(ratingScores).map(([k, v]) => [k, Math.round(Math.min(v, 1) * 1000) / 1000])) as RatingScores)
+    : null;
+  const value = suggestedRating(scores);
   return {
     tags,
-    rating: best && best[1] > 0 ? { value: best[0], score: Math.round(Math.min(best[1], 1) * 1000) / 1000 } : null,
-    ratingScores: best && best[1] > 0
-      ? (Object.fromEntries(Object.entries(ratingScores).map(([k, v]) => [k, Math.round(Math.min(v, 1) * 1000) / 1000])) as RatingScores)
-      : null,
+    // Same rule as the check after upload (lib/ratingRules.ts)
+    rating: scores && value ? { value, score: scores[value] } : null,
+    ratingScores: scores,
   };
 }

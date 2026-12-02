@@ -8,6 +8,16 @@ type RatingScores = Record<Rating, number>;
 export const RAISE_BELOW_SAFE_SCORE = parseFloat(process.env.RATING_CHECK_RAISE_BELOW || '0.5');
 
 /**
+ * The rating the tagger suggests for a new post: the same rule that raises a
+ * safe post after upload, so the upload form, auto_tag uploads and the check
+ * afterwards always agree.
+ */
+export function suggestedRating(scores: RatingScores | null): Rating | null {
+  if (!scores) return null;
+  return raisedRating('safe', scores) ?? 'safe';
+}
+
+/**
  * Sign-in artwork and other showcase spots only use posts at least this sure to
  * be safe. Plainly safe art mostly scores 0.75–0.9 with WD v3; around 0.5 is
  * where a little cleavage or a short skirt sits.

@@ -17,7 +17,8 @@ const fromArg = process.argv.find((a) => a.startsWith('--from='));
 const DANBOORU = 'https://danbooru.donmai.us';
 const USER = process.env.DANBOORU_USERNAME || '';
 const KEY = process.env.DANBOORU_API_KEY || '';
-const ROWS_PER_SCAN = 4000;
+const ROWS_PER_SCAN = 20000;
+const PARALLEL = Number(process.env.DANBOORU_PARALLEL || 4); // Danbooru requests in flight
 const IDS_PER_REQUEST = 200;
 const CURSOR = 'danbooruRatingCursor';
 
@@ -66,11 +67,23 @@ async function main() {
       .map((r) => ({ id: r.id, danbooruId: Number(r.danbooru_id) }))
       .filter((p) => Number.isSafeInteger(p.danbooruId) && p.danbooruId > 0);
 
-    for (let i = 0; i < posts.length; i += IDS_PER_REQUEST) {
-      const chunk = posts.slice(i, i + IDS_PER_REQUEST);
-      const ratings = await danbooruRatings([...new Set(chunk.map((p) => p.danbooruId))]);
-      const changes = { ids: [] as number[], danbooru: [] as string[], rating: [] as string[] };
-      for (const p of chunk) {
+    // Ask Danbooru about 200 posts per request, PARALLEL requests at a time
+    const chunks: (typeof posts)[] = [];
+    for (let i = 0; i < posts.length; i += IDS_PER_REQUEST) chunks.push(posts.slice(i, i + IDS_PER_REQUEST));
+    const answers: Map<number, string>[] = new Array(chunks.length);
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(PARALLEL, chunks.length) }, async () => {
+        while (next < chunks.length) {
+          const n = next++;
+          answers[n] = await danbooruRatings([...new Set(chunks[n].map((p) => p.danbooruId))]);
+        }
+      })
+    );
+    const changes = { ids: [] as number[], danbooru: [] as string[], rating: [] as string[] };
+    for (let c = 0; c < chunks.length; c++) {
+      const ratings = answers[c];
+      for (const p of chunks[c]) {
         const r = ratings.get(p.danbooruId);
         totals.checked++;
         if (!r) totals.missing++;
@@ -81,6 +94,8 @@ async function main() {
           changes.rating.push(RATING[r]);
         }
       }
+    }
+    {
       if (APPLY && changes.ids.length) {
         await db.query(
           `UPDATE images i
@@ -91,7 +106,6 @@ async function main() {
           [changes.ids, changes.danbooru, changes.rating]
         );
       }
-      await sleep(250);
     }
 
     cursor += ROWS_PER_SCAN;

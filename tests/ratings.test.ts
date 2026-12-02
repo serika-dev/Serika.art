@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { normalizeRatings, normalizeRatingPreference, ratingFilter } from '../lib/contentFilters';
 import { parseRatingsCookie } from '../lib/postsQuery';
 import { mapDanbooruRating } from '../lib/danbooru';
-import { raisedRating, isShowcaseSafe } from '../lib/ratingRules';
+import { raisedRating, isShowcaseSafe, suggestedRating } from '../lib/ratingRules';
 
 const scores = (safe: number, sensitive: number, questionable = 0, explicit = 0) => ({ safe, sensitive, questionable, explicit });
 
@@ -46,6 +46,13 @@ describe('rating check', () => {
     assert.equal(raisedRating('sensitive', scores(0, 0, 0, 1)), null);
     assert.equal(raisedRating('questionable', scores(1, 0)), null);
     assert.equal(raisedRating('safe', null), null);
+  });
+
+  it('suggests the rating the check after upload would give', () => {
+    assert.equal(suggestedRating(scores(0.8, 0.2)), 'safe');
+    assert.equal(suggestedRating(scores(0.3, 0.7)), 'sensitive');
+    assert.equal(suggestedRating(scores(0.05, 0.1, 0.2, 0.65)), 'explicit');
+    assert.equal(suggestedRating(null), null);
   });
 
   it('only showcases posts the tagger is sure are safe', () => {

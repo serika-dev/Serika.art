@@ -590,6 +590,13 @@ export default function UploadForm() {
                       )}
                     </p>
                   )}
+                  {suggestedRating && rating === 'safe' && suggestedRating.value !== 'safe' && (
+                    <p className="text-xs font-medium text-amber-400">
+                      This looks {suggestedRating.value} to the tagger, so it will be rated{' '}
+                      <span className="font-bold uppercase tracking-wider">{suggestedRating.value}</span> after upload.
+                      A moderator can change it if that&apos;s wrong.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-4">
