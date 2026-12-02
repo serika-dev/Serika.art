@@ -18,6 +18,9 @@ interface Art {
 }
 
 const NEXT_ART_KEY = 'serika_auth_next_art';
+// Post ids shown lately, so the next pick is a different one (newest last)
+const SEEN_ART_KEY = 'serika_auth_seen_art';
+const SEEN_ART_MAX = 30;
 const ART_WIDTHS = [640, 750, 828, 1080, 1200, 1536, 1920]; // next.config deviceSizes
 
 /** The srcset width the browser will pick for the art pane on this screen. */
@@ -28,9 +31,28 @@ function artWidth(): number {
   return ART_WIDTHS.find((w) => w >= needed) ?? 1920;
 }
 
+function readSeen(): number[] {
+  try {
+    const seen = JSON.parse(localStorage.getItem(SEEN_ART_KEY) || '[]');
+    return Array.isArray(seen) ? seen.filter((n) => Number.isSafeInteger(n)).slice(-SEEN_ART_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
+function markSeen(postId: number) {
+  try {
+    const seen = [...readSeen().filter((n) => n !== postId), postId].slice(-SEEN_ART_MAX);
+    localStorage.setItem(SEEN_ART_KEY, JSON.stringify(seen));
+  } catch {
+    // storage unavailable – fine
+  }
+}
+
 async function fetchArt(): Promise<Art | null> {
   try {
-    const res = await fetch('/api/art/random');
+    const seen = readSeen();
+    const res = await fetch(seen.length ? `/api/art/random?exclude=${seen.join(',')}` : '/api/art/random');
     if (!res.ok) return null;
     const data = await res.json();
     return data.success ? data : null;
@@ -66,11 +88,13 @@ export function AuthShell({
     let cancelled = false;
     // Show last visit's prefetched art instantly, then prefetch the next one.
     const stored = readStored();
-    const show = (a: Art | null) => !cancelled && a && setArt(a);
-    if (stored?.url) show(stored);
-    else fetchArt().then(show);
-
-    fetchArt().then((next) => {
+    const show = (a: Art | null) => {
+      if (!a) return;
+      markSeen(a.post_id);
+      if (!cancelled) setArt(a);
+    };
+    // One after the other, so the prefetched one is never the one on screen
+    (stored?.url ? Promise.resolve(stored) : fetchArt()).then(show).then(() => fetchArt()).then((next) => {
       if (!next) return;
       try {
         localStorage.setItem(NEXT_ART_KEY, JSON.stringify(next));

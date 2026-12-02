@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { randomRows } from '@/lib/imageSearch';
 import { swrCached } from '@/lib/swrCache';
 import { NO_STORE_HEADERS } from '@/lib/cacheHeaders';
+import { parseExclude, pickArt } from '@/lib/randomArt';
 
 // GET /api/art/random – a random safe, hand-made, high-res post with a known
 // artist, for the artwork pane on the login/contact/DMCA pages.
@@ -11,6 +12,9 @@ import { NO_STORE_HEADERS } from '@/lib/cacheHeaders';
 // from all 3M posts: the resized versions of a pooled image are generated once
 // and then served from Cloudflare's cache, instead of every visit resizing a
 // brand-new multi-MB original. New pools are pre-warmed at the common widths.
+//
+// No repeats: the last RECENT_SIZE posts this server handed out are skipped, and
+// callers can pass ?exclude=1,2,3 (post ids the viewer saw lately) on top.
 
 interface Art {
   post_id: number;
@@ -21,7 +25,8 @@ interface Art {
   artist: string;
 }
 
-const POOL_SIZE = 40;
+const POOL_SIZE = 96;
+const RECENT_SIZE = 32;
 const SITE_URL = 'https://serika.art';
 // Widths the browser picks for the art pane (next.config deviceSizes ≥ 1080)
 const WARM_WIDTHS = [1080, 1200, 1536, 1920];
@@ -34,7 +39,7 @@ async function buildPool(): Promise<Art[]> {
       AND i.width >= 1200 AND i.height > 0
       AND (i.width::float / i.height::float) BETWEEN 0.9 AND 2.2`,
     params: [],
-    limit: POOL_SIZE * 8,
+    limit: POOL_SIZE * 6,
     fullScanFallback: false,
   });
   if (candidates.length === 0) return [];
@@ -81,10 +86,17 @@ async function warm(pool: Art[]) {
   }
 }
 
-export async function GET() {
+// Post ids served lately by this instance, newest last
+const recent: number[] = [];
+
+export async function GET(request: Request) {
   try {
-    const pool = await swrCached('art:pool:v1', { freshSeconds: 6 * 3600, maxAgeSeconds: 2 * 86400 }, buildPool);
-    const art = pool[Math.floor(Math.random() * pool.length)];
+    const pool = await swrCached('art:pool:v2', { freshSeconds: 6 * 3600, maxAgeSeconds: 2 * 86400 }, buildPool);
+    const art = pickArt(pool, parseExclude(new URL(request.url).searchParams.get('exclude')), recent);
+    if (art) {
+      recent.push(art.post_id);
+      if (recent.length > Math.min(RECENT_SIZE, Math.floor(pool.length / 2))) recent.shift();
+    }
     if (!art) return NextResponse.json({ success: false }, { status: 404, headers: NO_STORE_HEADERS });
     return NextResponse.json({ success: true, ...art }, { headers: NO_STORE_HEADERS });
   } catch (error) {
