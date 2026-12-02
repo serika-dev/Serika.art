@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, withTransaction } from '@/lib/db';
 import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
+import { getUserRank } from '@/lib/staff';
 
 // GET /api/v1/images/[id] - Get single image details
 export async function GET(
@@ -122,10 +123,9 @@ export async function DELETE(
     // Check ownership (API key owner must match image owner or be admin)
     if (image.user_id && validation.apiKey!.user_id !== image.user_id) {
       // Check if user is admin
-      const apiUserResult = await query(`SELECT rank FROM users WHERE id = $1`, [validation.apiKey!.user_id]);
-      const apiUser = apiUserResult.rows[0];
+      const apiUserRank = await getUserRank(validation.apiKey!.user_id);
 
-      if (!apiUser || !['admin', 'owner'].includes(apiUser.rank)) {
+      if (!['admin', 'owner'].includes(apiUserRank)) {
         return apiError('Unauthorized to delete this image', 403, 'FORBIDDEN');
       }
     }

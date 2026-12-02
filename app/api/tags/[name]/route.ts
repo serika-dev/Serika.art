@@ -64,11 +64,7 @@ export async function PATCH(
       );
     }
 
-    const userResult = await query(
-      `SELECT rank FROM users WHERE id = $1`,
-      [user.id]
-    );
-    const rank = userResult.rows[0]?.rank || 'user';
+    const rank = user.rank || 'user'; // owner, else the serika.moe staff directory
 
     if (rank !== 'admin' && rank !== 'owner') {
       return NextResponse.json(

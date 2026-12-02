@@ -10,8 +10,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const userResult = await query(`SELECT rank FROM users WHERE id = $1`, [user.id]);
-    const rank = userResult.rows[0]?.rank || 'user';
+    const rank = user.rank || 'user'; // owner, else the serika.moe staff directory
 
     if (!['moderator', 'admin', 'owner'].includes(rank)) {
       return NextResponse.json({ success: false, error: 'Insufficient permissions' }, { status: 403 });

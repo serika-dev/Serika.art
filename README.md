@@ -127,6 +127,12 @@ ACCOUNTS_URL=https://accounts.serika.dev
 ACCOUNTS_INTERNAL_KEY=your-internal-key
 NEXT_PUBLIC_ACCOUNTS_URL=https://accounts.serika.dev
 
+# Staff: moderators and admins come from serika.moe (Admin → Staff, product `art`)
+SERIKA_STAFF_KEY=your-staff-directory-key
+# SERIKA_STAFF_URL=https://serika.moe/api/internal/staff/art
+# The owner's Serika Account id (defaults to the current owner)
+# SERIKA_ART_OWNER_ID=
+
 # MongoDB
 MONGO_URI=mongodb://localhost:27017
 MONGO_DB=serika-art

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import axios from 'axios';
+import { getUserRank } from '@/lib/staff';
 
 const ACCOUNTS_URL = process.env.ACCOUNTS_URL || 'https://accounts.serika.dev';
 const ACCOUNTS_INTERNAL_KEY = process.env.ACCOUNTS_INTERNAL_KEY!;
@@ -53,10 +54,7 @@ export async function GET(
 
     const user = userRes.data.user;
 
-    let rank: 'user' | 'moderator' | 'admin' | 'owner' = 'user';
-    if (user.id === '692ad0df032c62f79b57a08d') {
-      rank = 'owner';
-    }
+    const rank = await getUserRank(user.id, null);
 
     // Store in local DB for future requests
     await query(

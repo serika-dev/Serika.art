@@ -48,8 +48,7 @@ export async function GET(
         if (user.id === image.user_id) {
           isAuthorized = true;
         } else {
-          const userResult = await query(`SELECT rank FROM users WHERE id = $1`, [user.id]);
-          const rank = userResult.rows[0]?.rank || 'user';
+          const rank = user.rank || 'user';
           if (['moderator', 'admin', 'owner'].includes(rank)) {
             isAuthorized = true;
           }
@@ -157,7 +156,7 @@ export async function PATCH(
     if (!user) {
       return NextResponse.json({ success: false, error: 'You must be logged in' }, { status: 401 });
     }
-    const rank = (await query(`SELECT rank FROM users WHERE id = $1`, [user.id])).rows[0]?.rank;
+    const rank = user.rank || 'user'; // owner, else the serika.moe staff directory
     const isPoster = !!image.user_id && image.user_id === user.id;
     const isModerator = ['moderator', 'admin', 'owner'].includes(rank);
 

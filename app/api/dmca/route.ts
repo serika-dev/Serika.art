@@ -56,8 +56,7 @@ export async function GET(request: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
 
-    const userResult = await query(`SELECT rank FROM users WHERE id = $1`, [user.id]);
-    if (!['admin', 'owner'].includes(userResult.rows[0]?.rank || '')) {
+    if (!['admin', 'owner'].includes(user.rank || '')) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 

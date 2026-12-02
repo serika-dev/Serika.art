@@ -4,6 +4,7 @@ import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
 import { autotagImage, AutotaggerUnavailableError, UnreadableImageError } from '@/lib/autotagger';
 import { applySuggestedTags, sameTagKey } from '@/lib/autotagApply';
 import { revalidateImagePage } from '@/lib/revalidate';
+import { getUserRank } from '@/lib/staff';
 
 // POST /api/v1/images/:id/autotag - Predict tags for an existing post.
 // With ?apply=true (or JSON {"apply": true}) the confident predictions the post
@@ -37,7 +38,7 @@ export async function POST(
     if (apply) {
       const keyUser = validation.apiKey!.user_id;
       if (image.user_id !== keyUser) {
-        const rank = (await query(`SELECT rank FROM users WHERE id = $1`, [keyUser])).rows[0]?.rank;
+        const rank = await getUserRank(keyUser);
         if (!['moderator', 'admin', 'owner'].includes(rank)) {
           return apiError('Only the uploader or a moderator can apply tags to this post', 403, 'FORBIDDEN');
         }

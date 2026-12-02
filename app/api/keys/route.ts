@@ -91,12 +91,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Get user details
-    const localUserResult = await query(
-      `SELECT rank FROM users WHERE id = $1`,
-      [user.id]
-    );
-    const localUser = localUserResult.rows[0];
-    const userRank = localUser?.rank || 'user';
+    const userRank = user.rank || 'user';
     const isPremium = false; // Add premium logic if there is any
 
     // Only moderators+ can get upload permission via API
@@ -213,11 +208,7 @@ export async function DELETE(request: NextRequest) {
 
     const key = keyResult.rows[0];
 
-    const localUserResult = await query(
-      `SELECT rank FROM users WHERE id = $1`,
-      [user.id]
-    );
-    const userRank = localUserResult.rows[0]?.rank || 'user';
+    const userRank = user.rank || 'user';
 
     if (key.user_id !== user.id && !['admin', 'owner'].includes(userRank)) {
       return NextResponse.json(

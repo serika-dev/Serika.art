@@ -1,8 +1,10 @@
 import { MongoClient, ObjectId } from 'mongodb';
+import { ownerId } from '../lib/staff';
 
 const MONGODB_URI = process.env.MONGO_URI!;
 const DB_NAME = process.env.MONGO_DB!;
-const OWNER_ID = '692ad0df032c62f79b57a08d';
+// The product owner (SERIKA_ART_OWNER_ID); the site treats this account as owner on its own.
+const OWNER_ID = ownerId();
 
 // Note: This script is compatible with sequential IDs as it only updates user ranks
 async function setOwner() {

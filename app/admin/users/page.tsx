@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { useRouter } from 'next/navigation';
-import { Shield, Search, Edit2, Save, X, Loader2, Crown, User as UserIcon } from 'lucide-react';
+import { Shield, Search, Loader2, Crown, ExternalLink } from 'lucide-react';
 import axios from 'axios';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -23,9 +23,6 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [editingUser, setEditingUser] = useState<string | null>(null);
-  const [editingRank, setEditingRank] = useState<string>('');
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!authLoading && (!user || (user.rank !== 'admin' && user.rank !== 'owner'))) {
@@ -48,36 +45,6 @@ export default function AdminUsersPage() {
       console.error('Error fetching users:', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const startEditing = (user: User) => {
-    setEditingUser(user._id);
-    setEditingRank(user.rank);
-  };
-
-  const cancelEditing = () => {
-    setEditingUser(null);
-    setEditingRank('');
-  };
-
-  const saveUser = async (userId: string) => {
-    setSaving(true);
-    try {
-      const response = await axios.patch(`/api/admin/users/${userId}`, {
-        rank: editingRank,
-      });
-      
-      if (response.data.success) {
-        setUsers(users.map(u => u._id === userId ? { ...u, rank: editingRank as any } : u));
-        setEditingUser(null);
-      } else {
-        alert(response.data.error || 'Failed to update user');
-      }
-    } catch (error: any) {
-      alert(error.response?.data?.error || 'Failed to update user');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -119,6 +86,18 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
+      <p className="mb-6 flex flex-wrap items-center gap-1 text-sm text-zinc-400">
+        Staff are managed on serika.moe —
+        <a
+          href="https://serika.moe/admin/staff"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300"
+        >
+          https://serika.moe/admin/staff <ExternalLink size={14} />
+        </a>
+      </p>
+
       {/* Search */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-4 mb-6">
         <div className="relative">
@@ -143,19 +122,18 @@ export default function AdminUsersPage() {
                 <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-300">Email</th>
                 <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-300">Rank</th>
                 <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-300">Joined</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-zinc-300">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center">
+                  <td colSpan={4} className="px-6 py-12 text-center">
                     <Loader2 className="animate-spin text-blue-500 mx-auto" size={32} />
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-zinc-500">
+                  <td colSpan={4} className="px-6 py-12 text-center text-zinc-500">
                     No users found
                   </td>
                 </tr>
@@ -178,61 +156,16 @@ export default function AdminUsersPage() {
                       <span className="text-zinc-400">{u.email}</span>
                     </td>
                     <td className="px-6 py-4">
-                      {editingUser === u._id ? (
-                        <select
-                          value={editingRank}
-                          onChange={(e) => setEditingRank(e.target.value)}
-                          className="bg-zinc-950 border border-zinc-700 rounded px-3 py-2 text-white text-sm"
-                          disabled={u.rank === 'owner'}
-                        >
-                          <option value="user">User</option>
-                          <option value="moderator">Moderator</option>
-                          {user.rank === 'owner' && <option value="admin">Admin</option>}
-                        </select>
-                      ) : (
-                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${rankColors[u.rank]} flex items-center gap-1 w-fit`}>
-                          {u.rank === 'owner' && <Crown size={12} />}
-                          {u.rank !== 'owner' && u.rank !== 'user' && <Shield size={12} />}
-                          {u.rank.toUpperCase()}
-                        </span>
-                      )}
+                      <span className={`px-3 py-1 rounded-full text-xs font-semibold ${rankColors[u.rank]} flex items-center gap-1 w-fit`}>
+                        {u.rank === 'owner' && <Crown size={12} />}
+                        {u.rank !== 'owner' && u.rank !== 'user' && <Shield size={12} />}
+                        {u.rank.toUpperCase()}
+                      </span>
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-zinc-400 text-sm">
                         {new Date(u.createdAt).toLocaleDateString()}
                       </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      {u.rank === 'owner' ? (
-                        <span className="text-zinc-600 text-sm">Protected</span>
-                      ) : editingUser === u._id ? (
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => saveUser(u._id)}
-                            disabled={saving}
-                            className="p-2 text-green-400 hover:text-green-300 hover:bg-zinc-800 rounded transition disabled:opacity-50"
-                            title="Save"
-                          >
-                            <Save size={18} />
-                          </button>
-                          <button
-                            onClick={cancelEditing}
-                            disabled={saving}
-                            className="p-2 text-red-400 hover:text-red-300 hover:bg-zinc-800 rounded transition disabled:opacity-50"
-                            title="Cancel"
-                          >
-                            <X size={18} />
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => startEditing(u)}
-                          className="p-2 text-blue-400 hover:text-blue-300 hover:bg-zinc-800 rounded transition"
-                          title="Edit"
-                        >
-                          <Edit2 size={18} />
-                        </button>
-                      )}
                     </td>
                   </tr>
                 ))

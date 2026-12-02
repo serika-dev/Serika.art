@@ -16,8 +16,7 @@ const SORTS: Record<string, string> = {
 async function checkAdmin() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const result = await query(`SELECT rank FROM users WHERE id = $1`, [user.id]);
-  const rank = result.rows[0]?.rank;
+  const rank = user.rank; // owner, else the serika.moe staff directory
   return rank === 'admin' || rank === 'owner' ? user : null;
 }
 

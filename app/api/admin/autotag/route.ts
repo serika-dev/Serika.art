@@ -8,7 +8,7 @@ import { NO_STORE_HEADERS } from '@/lib/cacheHeaders';
 // GET /api/admin/autotag – progress of the autotag backfill (admin+)
 export async function GET() {
   const user = await getCurrentUser();
-  const rank = user ? (await query(`SELECT rank FROM users WHERE id = $1`, [user.id])).rows[0]?.rank : null;
+  const rank = user?.rank ?? null; // owner, else the serika.moe staff directory
   if (rank !== 'admin' && rank !== 'owner') {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403, headers: NO_STORE_HEADERS });
   }

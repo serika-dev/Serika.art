@@ -1,10 +1,11 @@
 import axios from 'axios';
 import { cookies, headers } from 'next/headers';
+import { directoryLoaded, getUserRank, type UserRank } from './staff';
 
 const ACCOUNTS_URL = process.env.ACCOUNTS_URL || 'https://accounts.serika.dev';
 const ACCOUNTS_INTERNAL_KEY = process.env.ACCOUNTS_INTERNAL_KEY!;
 
-export type UserRank = 'user' | 'moderator' | 'admin' | 'owner';
+export type { UserRank };
 
 export interface AuthUser {
   id: string;
@@ -70,17 +71,21 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     );
 
     if (userResponse.data.success && userResponse.data.user) {
-      // Fetch rank from local DB
+      // Rank: owner, else the serika.moe staff directory (users.rank only before it has loaded)
       const { query } = await import('@/lib/db');
       const userRes = await query(`SELECT rank FROM users WHERE id = $1`, [userResponse.data.user.id]);
       const localUser = userRes.rows[0];
-      
+      const rank = await getUserRank(userResponse.data.user.id, localUser?.rank ?? null);
+      if (localUser && localUser.rank !== rank && (await directoryLoaded())) {
+        await query(`UPDATE users SET rank = $1, updated_at = NOW() WHERE id = $2`, [rank, userResponse.data.user.id]).catch(() => {});
+      }
+
       return {
         id: userResponse.data.user.id || userResponse.data.user._id,
         username: userResponse.data.user.username,
         email: userResponse.data.user.email,
         avatarUrl: userResponse.data.user.avatar,
-        rank: localUser?.rank || 'user',
+        rank,
         isPremium: userResponse.data.user.isPremium || false,
       };
     }

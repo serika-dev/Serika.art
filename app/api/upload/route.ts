@@ -37,16 +37,14 @@ export async function POST(request: NextRequest) {
 
     // If user exists, ensure they're in local DB
     if (user) {
-      let rank: 'user' | 'moderator' | 'admin' | 'owner' = 'user';
-      if (user.id === '692ad0df032c62f79b57a08d') {
-        rank = 'owner';
-      }
+      // getCurrentUser's rank is already decided (owner, else the serika.moe staff directory)
+      const rank = user.rank || 'user';
 
       await query(
         `INSERT INTO users (id, username, email, avatar_url, rank, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
          ON CONFLICT (id) DO UPDATE SET
-           username = $2, email = $3, avatar_url = $4, rank = CASE WHEN users.rank IN ('moderator','admin','owner') THEN users.rank ELSE $5 END, updated_at = NOW()`,
+           username = $2, email = $3, avatar_url = $4, rank = $5, updated_at = NOW()`,
         [user.id, user.username, user.email, user.avatarUrl || '', rank]
       );
     }
