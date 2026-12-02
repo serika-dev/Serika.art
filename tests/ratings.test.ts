@@ -50,7 +50,7 @@ describe('rating check', () => {
 
   it('only showcases posts the tagger is sure are safe', () => {
     assert.equal(isShowcaseSafe(scores(0.93, 0.05)), true);
-    assert.equal(isShowcaseSafe(scores(0.8, 0.2)), false);
+    assert.equal(isShowcaseSafe(scores(0.6, 0.4)), false);
     assert.equal(isShowcaseSafe(null), false);
     assert.equal(isShowcaseSafe({}), false);
   });

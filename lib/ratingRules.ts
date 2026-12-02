@@ -7,8 +7,12 @@ type RatingScores = Record<Rating, number>;
 /** Below this "safe" confidence the tagger's own pick replaces a safe rating. */
 export const RAISE_BELOW_SAFE_SCORE = parseFloat(process.env.RATING_CHECK_RAISE_BELOW || '0.5');
 
-/** Sign-in artwork and other showcase spots only use posts at least this sure to be safe. */
-export const SHOWCASE_SAFE_SCORE = parseFloat(process.env.SHOWCASE_SAFE_SCORE || '0.9');
+/**
+ * Sign-in artwork and other showcase spots only use posts at least this sure to
+ * be safe. Plainly safe art mostly scores 0.75–0.9 with WD v3; around 0.5 is
+ * where a little cleavage or a short skirt sits.
+ */
+export const SHOWCASE_SAFE_SCORE = parseFloat(process.env.SHOWCASE_SAFE_SCORE || '0.75');
 
 /**
  * What a post rated `current` should become given the tagger's scores, or null

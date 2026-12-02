@@ -34,7 +34,7 @@ interface Art {
 
 const POOL_SIZE = 96;
 const RECENT_SIZE = 32;
-const MAX_CHECKS = 250; // tagger calls per pool build
+const MAX_CHECKS = 400; // tagger calls per pool build (each ~1–5 s; runs in the background)
 const POOL_KEY = 'art:pool:v3';
 const OLD_POOL_KEY = 'art:pool:v2'; // served while the first v3 pool is built
 const SITE_URL = 'https://serika.art';
@@ -118,13 +118,14 @@ async function warm(pool: Art[]) {
 // The first build after a change checks a few hundred posts with the tagger
 // (minutes): until it is done, serve the previous pool instead of waiting.
 async function currentPool(): Promise<Art[]> {
-  const building = swrCached(POOL_KEY, { freshSeconds: 6 * 3600, maxAgeSeconds: 2 * 86400 }, buildPool);
-  const pool = await Promise.race([building, new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]);
-  if (pool) return pool;
+  const pool = () => swrCached(POOL_KEY, { freshSeconds: 6 * 3600, maxAgeSeconds: 2 * 86400 }, buildPool);
+  if (await cacheGet(POOL_KEY)) return pool();
+  const building = pool(); // shared by every request while it runs
   building.catch(() => {});
   const old = await cacheGet(OLD_POOL_KEY);
   try {
-    return old ? (JSON.parse(old).value as Art[]) : await building;
+    const value = old ? (JSON.parse(old).value as Art[]) : [];
+    return value.length ? value : await building;
   } catch {
     return building;
   }
