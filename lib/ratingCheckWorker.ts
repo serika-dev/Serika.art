@@ -4,18 +4,20 @@ import { checkPostRating, markRatingCheckSkipped } from '@/lib/autotagApply';
 
 // Background rating check (lib/ratingCheck.ts): runs the tagger over public
 // posts rated safe that haven't been checked yet, newest first, stores its
-// rating scores and moves clearly suggestive ones to sensitive. Posts imported
-// from Danbooru are skipped: scripts/danbooru-ratings.ts gives them Danbooru's
-// own rating, which is better than the tagger's guess.
+// rating scores and moves clearly suggestive ones to sensitive. Of the posts
+// imported from Danbooru only the ones Danbooru rates "sensitive"
+// (metadata.danbooruRating = 's', a broad label: fights, kisses and comic pages
+// too) are checked; Danbooru's "general" is trusted.
 // Resumable, one worker across all processes, paced. Enabled with RATING_CHECK=true.
 
 const LOCK_KEY = 72419641778;
 const CURSOR = 'ratingCheckCursor'; // checks ids below this; 0 = start from the newest
 const PROCESSED = 'ratingCheckProcessed';
 const RAISED = 'ratingCheckRaised';
-const BATCH = 25;
+const BATCH = 48;
+const CONCURRENCY = Math.max(1, parseInt(process.env.RATING_CHECK_CONCURRENCY || '3', 10));
 const SCAN_WINDOW = 20000;
-const PAUSE_BETWEEN_POSTS_MS = parseInt(process.env.RATING_CHECK_DELAY_MS || '400', 10);
+const PAUSE_BETWEEN_BATCHES_MS = parseInt(process.env.RATING_CHECK_DELAY_MS || '200', 10);
 const RESCAN_AFTER_MS = 6 * 60 * 60 * 1000;
 const LOCK_RETRY_MS = 5 * 60 * 1000;
 const TAGGER_DOWN_RETRY_MS = 60 * 1000;
@@ -85,8 +87,11 @@ async function loop() {
        FROM images i
        WHERE i.id < $1 AND i.id >= $1 - $3
          AND i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe'
-         AND NOT (COALESCE(i.metadata, '{}'::jsonb) ?| ARRAY['ratingCheckedAt', 'danbooruId'])
-         AND COALESCE(i.original_filename, '') NOT LIKE 'danbooru-%'
+         AND NOT (COALESCE(i.metadata, '{}'::jsonb) ? 'ratingCheckedAt')
+         AND (
+           i.metadata->>'danbooruRating' = 's'
+           OR (NOT (COALESCE(i.metadata, '{}'::jsonb) ? 'danbooruId') AND COALESCE(i.original_filename, '') NOT LIKE 'danbooru-%')
+         )
        ORDER BY i.id DESC
        LIMIT $2`,
       [cursor, BATCH, SCAN_WINDOW]
@@ -103,26 +108,37 @@ async function loop() {
       continue;
     }
 
-    for (const post of batch.rows) {
-      for (;;) {
-        try {
-          const { raised } = await checkPostRating({ id: post.id, url: post.url, thumbnailUrl: post.thumbnail_url });
-          await setCounter(PROCESSED, 1, true);
-          if (raised) await setCounter(RAISED, 1, true);
-          break;
-        } catch (err: unknown) {
-          if (err instanceof AutotaggerUnavailableError) {
-            await sleep(TAGGER_DOWN_RETRY_MS);
-            continue;
-          }
-          const reason = err instanceof UnreadableImageError ? 'unreadable' : err instanceof Error ? err.message : String(err);
-          await markRatingCheckSkipped(post.id, reason).catch(() => {});
-          await setCounter(PROCESSED, 1, true);
-          break;
+    // CONCURRENCY tagger calls at a time
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, batch.rows.length) }, async () => {
+        while (next < batch.rows.length) {
+          await checkOne(batch.rows[next++]);
         }
+      })
+    );
+    await setCounter(CURSOR, batch.rows[batch.rows.length - 1].id);
+    await sleep(PAUSE_BETWEEN_BATCHES_MS);
+  }
+}
+
+async function checkOne(post: { id: number; url: string; thumbnail_url: string | null }) {
+  for (;;) {
+    try {
+      const { raised } = await checkPostRating({ id: post.id, url: post.url, thumbnailUrl: post.thumbnail_url });
+      await setCounter(PROCESSED, 1, true);
+      if (raised) await setCounter(RAISED, 1, true);
+      return;
+    } catch (err: unknown) {
+      if (err instanceof AutotaggerUnavailableError) {
+        // Tagger down or overloaded: wait and retry the same post
+        await sleep(TAGGER_DOWN_RETRY_MS);
+        continue;
       }
-      await setCounter(CURSOR, post.id);
-      await sleep(PAUSE_BETWEEN_POSTS_MS);
+      const reason = err instanceof UnreadableImageError ? 'unreadable' : err instanceof Error ? err.message : String(err);
+      await markRatingCheckSkipped(post.id, reason).catch(() => {});
+      await setCounter(PROCESSED, 1, true);
+      return;
     }
   }
 }

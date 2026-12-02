@@ -1,10 +1,11 @@
 // Re-rates posts imported from Danbooru with Danbooru's own rating.
 //
-// Until 2026-12 imports filed Danbooru's "sensitive" (suggestive, not explicit)
-// under safe. This asks Danbooru for the current rating of every safe post that
-// came from it (metadata.danbooruId, or a "danbooru-<id>.<ext>" filename), 200
-// at a time, and raises the ones Danbooru rates s/q/e. Ratings are only raised,
-// never lowered; changed posts get metadata.danbooruRating and ratingRaisedFrom.
+// Asks Danbooru for the current rating of every safe post that came from it
+// (metadata.danbooruId, or a "danbooru-<id>.<ext>" filename), 200 at a time.
+// Questionable/explicit ones are raised (ratingRaisedFrom is kept). Danbooru's
+// "sensitive" is too broad to act on (fights, kisses, comic pages), so those
+// only get metadata.danbooruRating = 's' as a hint: the rating-check worker
+// runs the tagger on them first. Ratings are never lowered.
 //
 //   bun --env-file=.env.local scripts/danbooru-ratings.ts            # dry run: counts only
 //   bun --env-file=.env.local scripts/danbooru-ratings.ts --apply    # write
@@ -22,7 +23,7 @@ const PARALLEL = Number(process.env.DANBOORU_PARALLEL || 4); // Danbooru request
 const IDS_PER_REQUEST = 200;
 const CURSOR = 'danbooruRatingCursor';
 
-const RATING: Record<string, string> = { s: 'sensitive', q: 'questionable', e: 'explicit' };
+const RATING: Record<string, string> = { q: 'questionable', e: 'explicit' };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const db = new pg.Pool({ connectionString: process.env.POSTGRES_URL, max: 2, statement_timeout: 120000 });
@@ -52,7 +53,7 @@ async function main() {
   const max = Number((await db.query(`SELECT COALESCE(MAX(id), 0) AS max FROM images`)).rows[0].max);
   console.log(`${APPLY ? 'APPLYING' : 'Dry run'} from image id ${cursor} to ${max}`);
 
-  const totals = { checked: 0, sensitive: 0, questionable: 0, explicit: 0, missing: 0 };
+  const totals = { checked: 0, hinted: 0, questionable: 0, explicit: 0, missing: 0 };
   const started = Date.now();
   while (cursor < max) {
     const rows = await db.query<{ id: number; danbooru_id: string }>(
@@ -87,8 +88,13 @@ async function main() {
         const r = ratings.get(p.danbooruId);
         totals.checked++;
         if (!r) totals.missing++;
-        else if (RATING[r]) {
-          totals[RATING[r] as 'sensitive' | 'questionable' | 'explicit']++;
+        else if (r === 's') {
+          totals.hinted++;
+          changes.ids.push(p.id);
+          changes.danbooru.push(r);
+          changes.rating.push('safe');
+        } else if (RATING[r]) {
+          totals[RATING[r] as 'questionable' | 'explicit']++;
           changes.ids.push(p.id);
           changes.danbooru.push(r);
           changes.rating.push(RATING[r]);
@@ -100,7 +106,8 @@ async function main() {
         await db.query(
           `UPDATE images i
            SET rating = u.rating,
-               metadata = COALESCE(i.metadata, '{}'::jsonb) || jsonb_build_object('danbooruRating', u.dr, 'ratingRaisedFrom', i.rating)
+               metadata = COALESCE(i.metadata, '{}'::jsonb) || jsonb_build_object('danbooruRating', u.dr)
+                 || CASE WHEN u.rating <> i.rating THEN jsonb_build_object('ratingRaisedFrom', i.rating) ELSE '{}'::jsonb END
            FROM UNNEST($1::int[], $2::text[], $3::text[]) AS u(id, dr, rating)
            WHERE i.id = u.id AND i.rating = 'safe'`,
           [changes.ids, changes.danbooru, changes.rating]
@@ -116,7 +123,7 @@ async function main() {
       );
     }
     const mins = ((Date.now() - started) / 60000).toFixed(1);
-    console.log(`id ${cursor}/${max} · ${mins} min · checked ${totals.checked} · sensitive ${totals.sensitive} · questionable ${totals.questionable} · explicit ${totals.explicit} · gone from Danbooru ${totals.missing}`);
+    console.log(`id ${cursor}/${max} · ${mins} min · checked ${totals.checked} · sensitive hints ${totals.hinted} · questionable ${totals.questionable} · explicit ${totals.explicit} · gone from Danbooru ${totals.missing}`);
     if (!APPLY && totals.checked >= 20000) {
       console.log('Dry run stops after 20,000 posts (a sample); run with --apply for all of them.');
       break;

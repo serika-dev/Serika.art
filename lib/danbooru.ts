@@ -299,13 +299,17 @@ export async function fetchDanbooruPostsByArtist(
   return fetchDanbooruPostsByTags(artistTag, limit);
 }
 
-/** Danbooru g/s/q/e → safe/sensitive/questionable/explicit (unknown → sensitive, to be careful). */
+/**
+ * Danbooru g/s/q/e → our rating. Danbooru's "sensitive" is much broader than
+ * suggestive (fights, kisses, comic pages, plain portraits), so it stays safe
+ * here: imports keep it as metadata.danbooruRating and the tagger decides
+ * (lib/ratingCheckWorker.ts checks those posts first).
+ */
 export function mapDanbooruRating(rating: string): 'safe' | 'sensitive' | 'questionable' | 'explicit' {
   switch (rating) {
     case 'g':
-      return 'safe';
     case 's':
-      return 'sensitive';
+      return 'safe';
     case 'q':
       return 'questionable';
     case 'e':

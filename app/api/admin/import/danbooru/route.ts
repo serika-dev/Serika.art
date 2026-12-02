@@ -121,6 +121,7 @@ async function importDanbooruPost(post: DanbooruPost): Promise<ImportResult> {
 
       const metadataJson = {
         danbooruId: post.id,
+        danbooruRating: post.rating,
         md5: post.md5,
         source: post.source || `https://danbooru.donmai.us/posts/${post.id}`,
         importedAt: new Date().toISOString(),

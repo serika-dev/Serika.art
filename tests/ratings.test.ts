@@ -27,9 +27,9 @@ describe('ratings', () => {
     assert.deepEqual(parseRatingsCookie(undefined, undefined), ['safe']);
   });
 
-  it('maps Danbooru g/s/q/e onto all four ratings', () => {
+  it('maps Danbooru ratings, leaving "sensitive" to the tagger', () => {
     assert.equal(mapDanbooruRating('g'), 'safe');
-    assert.equal(mapDanbooruRating('s'), 'sensitive');
+    assert.equal(mapDanbooruRating('s'), 'safe'); // too broad: the tagger decides
     assert.equal(mapDanbooruRating('q'), 'questionable');
     assert.equal(mapDanbooruRating('e'), 'explicit');
     assert.equal(mapDanbooruRating('?'), 'sensitive');
