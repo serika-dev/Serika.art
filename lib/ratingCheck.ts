@@ -1,7 +1,7 @@
 import { importQuery } from '@/lib/db';
 import type { Rating } from '@/lib/contentFilters';
 import type { RatingScores } from '@/lib/autotagger';
-import { raisedRating } from '@/lib/ratingRules';
+import { AUTO_RAISE, raisedRating } from '@/lib/ratingRules';
 
 export { raisedRating, isShowcaseSafe, SHOWCASE_SAFE_SCORE, RAISE_BELOW_SAFE_SCORE } from '@/lib/ratingRules';
 
@@ -20,7 +20,7 @@ export async function recordRatingScores(imageId: number, scores: RatingScores |
   );
   const current = res.rows[0]?.rating;
   if (!current) return null;
-  const raised = raisedRating(current, scores);
+  const raised = AUTO_RAISE ? raisedRating(current, scores) : null;
   await importQuery(
     `UPDATE images
      SET metadata = COALESCE(metadata, '{}'::jsonb)

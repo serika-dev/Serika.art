@@ -2,6 +2,9 @@ import { getImportPool, importQuery } from '@/lib/db';
 import { AutotaggerUnavailableError, UnreadableImageError, isAutotaggerConfigured } from '@/lib/autotagger';
 import { checkPostRating, markRatingCheckSkipped } from '@/lib/autotagApply';
 
+// Off until a better signal than the WD rating exists (see AUTO_RAISE in
+// lib/ratingRules.ts); with RATING_AUTO_RAISE unset it only stores scores.
+//
 // Background rating check (lib/ratingCheck.ts): runs the tagger over public
 // posts rated safe that haven't been checked yet, newest first, stores its
 // rating scores and moves clearly suggestive ones to sensitive. Of the posts

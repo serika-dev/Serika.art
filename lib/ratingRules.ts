@@ -8,6 +8,14 @@ type RatingScores = Record<Rating, number>;
 export const RAISE_BELOW_SAFE_SCORE = parseFloat(process.env.RATING_CHECK_RAISE_BELOW || '0.5');
 
 /**
+ * Whether stored posts are raised automatically. Off: the WD tagger learned
+ * Danbooru's ratings, whose "sensitive" also covers comic pages, fights and
+ * kisses, so it can't tell suggestive art apart on its own. Scores are still
+ * stored and shown as a suggestion on upload.
+ */
+export const AUTO_RAISE = process.env.RATING_AUTO_RAISE === 'true';
+
+/**
  * The rating the tagger suggests for a new post: the same rule that raises a
  * safe post after upload, so the upload form, auto_tag uploads and the check
  * afterwards always agree.
