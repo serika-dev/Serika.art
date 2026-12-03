@@ -1,24 +1,25 @@
 import { getImportPool, importQuery } from '@/lib/db';
 import { AutotaggerUnavailableError, UnreadableImageError, isAutotaggerConfigured } from '@/lib/autotagger';
-import { checkPostRating, markRatingCheckSkipped } from '@/lib/autotagApply';
+import { checkPostSuggestive, markRatingCheckSkipped } from '@/lib/autotagApply';
 
-// Off until a better signal than the WD rating exists (see AUTO_RAISE in
-// lib/ratingRules.ts); with RATING_AUTO_RAISE unset it only stores scores.
+// Background rating check (lib/ratingCheck.ts): scores public posts rated safe
+// with CLIP's suggestive check (metadata.suggestive) and moves suggestive ones
+// to sensitive (unless RATING_AUTO_RAISE=false). Of the posts imported from
+// Danbooru only the ones Danbooru rates "sensitive" (metadata.danbooruRating =
+// 's', a broad label: fights, kisses and comic pages too) are checked;
+// Danbooru's "general" is trusted.
 //
-// Background rating check (lib/ratingCheck.ts): runs the tagger over public
-// posts rated safe that haven't been checked yet, newest first, stores its
-// rating scores and moves clearly suggestive ones to sensitive. Of the posts
-// imported from Danbooru only the ones Danbooru rates "sensitive"
-// (metadata.danbooruRating = 's', a broad label: fights, kisses and comic pages
-// too) are checked; Danbooru's "general" is trusted.
+// Newest first: each batch first takes posts added since the pass began (so
+// new uploads are checked within minutes), then continues down the backlog.
 // Resumable, one worker across all processes, paced. Enabled with RATING_CHECK=true.
 
 const LOCK_KEY = 72419641778;
-const CURSOR = 'ratingCheckCursor'; // checks ids below this; 0 = start from the newest
-const PROCESSED = 'ratingCheckProcessed';
-const RAISED = 'ratingCheckRaised';
+const CURSOR = 'suggestiveCheckCursor'; // the backlog: checks ids below this; 0 = start from the newest
+const TOP = 'suggestiveCheckTop'; // newest id when the pass began; posts above it are checked first
+const PROCESSED = 'suggestiveCheckProcessed';
+const RAISED = 'suggestiveCheckRaised';
 const BATCH = 48;
-const CONCURRENCY = Math.max(1, parseInt(process.env.RATING_CHECK_CONCURRENCY || '3', 10));
+const CONCURRENCY = Math.max(1, parseInt(process.env.RATING_CHECK_CONCURRENCY || '4', 10));
 const SCAN_WINDOW = 20000;
 const PAUSE_BETWEEN_BATCHES_MS = parseInt(process.env.RATING_CHECK_DELAY_MS || '200', 10);
 const RESCAN_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -45,7 +46,7 @@ async function setCounter(name: string, value: number, add = false) {
 export async function getRatingCheckStatus() {
   const res = await importQuery<{ name: string; value: number }>(
     `SELECT name, value FROM counters WHERE name = ANY($1::text[])`,
-    [[CURSOR, PROCESSED, RAISED]]
+    [[CURSOR, TOP, PROCESSED, RAISED]]
   );
   const values = Object.fromEntries(res.rows.map((r) => [r.name, Number(r.value)]));
   return {
@@ -76,25 +77,62 @@ async function run() {
   }
 }
 
+const CANDIDATE = `i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe'
+  AND NOT (COALESCE(i.metadata, '{}'::jsonb) ? 'suggestiveCheckedAt')
+  AND (
+    i.metadata->>'danbooruRating' = 's'
+    OR (NOT (COALESCE(i.metadata, '{}'::jsonb) ? 'danbooruId') AND COALESCE(i.original_filename, '') NOT LIKE 'danbooru-%')
+  )`;
+
+type Post = { id: number; url: string; thumbnail_url: string | null };
+
+async function readCounter(name: string): Promise<number> {
+  const res = await importQuery(`SELECT value FROM counters WHERE name = $1`, [name]);
+  return Number(res.rows[0]?.value ?? 0);
+}
+
+async function checkAll(posts: Post[]) {
+  // CONCURRENCY tagger calls at a time
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, posts.length) }, async () => {
+      while (next < posts.length) {
+        await checkOne(posts[next++]);
+      }
+    })
+  );
+}
+
 async function loop() {
   for (;;) {
-    const cursorRes = await importQuery(`SELECT value FROM counters WHERE name = $1`, [CURSOR]);
-    let cursor = Number(cursorRes.rows[0]?.value ?? 0);
+    let cursor = await readCounter(CURSOR);
+    let top = await readCounter(TOP);
     if (cursor <= 0) {
       const max = await importQuery(`SELECT COALESCE(MAX(id), 0) + 1 AS max FROM images`);
       cursor = Number(max.rows[0].max);
+      top = cursor - 1;
+      await setCounter(CURSOR, cursor);
+      await setCounter(TOP, top);
     }
 
-    const batch = await importQuery<{ id: number; url: string; thumbnail_url: string | null }>(
+    // New posts since the pass began
+    const fresh = await importQuery<Post>(
+      `SELECT i.id, i.url, i.thumbnail_url FROM images i
+       WHERE i.id > $1 AND ${CANDIDATE}
+       ORDER BY i.id DESC LIMIT $2`,
+      [top, BATCH]
+    );
+    if (fresh.rows.length > 0) {
+      await checkAll(fresh.rows);
+      if (fresh.rows.length < BATCH) await setCounter(TOP, fresh.rows[0].id);
+      await sleep(PAUSE_BETWEEN_BATCHES_MS);
+      continue;
+    }
+
+    const batch = await importQuery<Post>(
       `SELECT i.id, i.url, i.thumbnail_url
        FROM images i
-       WHERE i.id < $1 AND i.id >= $1 - $3
-         AND i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe'
-         AND NOT (COALESCE(i.metadata, '{}'::jsonb) ? 'ratingCheckedAt')
-         AND (
-           i.metadata->>'danbooruRating' = 's'
-           OR (NOT (COALESCE(i.metadata, '{}'::jsonb) ? 'danbooruId') AND COALESCE(i.original_filename, '') NOT LIKE 'danbooru-%')
-         )
+       WHERE i.id < $1 AND i.id >= $1 - $3 AND ${CANDIDATE}
        ORDER BY i.id DESC
        LIMIT $2`,
       [cursor, BATCH, SCAN_WINDOW]
@@ -111,24 +149,16 @@ async function loop() {
       continue;
     }
 
-    // CONCURRENCY tagger calls at a time
-    let next = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(CONCURRENCY, batch.rows.length) }, async () => {
-        while (next < batch.rows.length) {
-          await checkOne(batch.rows[next++]);
-        }
-      })
-    );
+    await checkAll(batch.rows);
     await setCounter(CURSOR, batch.rows[batch.rows.length - 1].id);
     await sleep(PAUSE_BETWEEN_BATCHES_MS);
   }
 }
 
-async function checkOne(post: { id: number; url: string; thumbnail_url: string | null }) {
+async function checkOne(post: Post) {
   for (;;) {
     try {
-      const { raised } = await checkPostRating({ id: post.id, url: post.url, thumbnailUrl: post.thumbnail_url });
+      const { raised } = await checkPostSuggestive({ id: post.id, url: post.url, thumbnailUrl: post.thumbnail_url });
       await setCounter(PROCESSED, 1, true);
       if (raised) await setCounter(RAISED, 1, true);
       return;

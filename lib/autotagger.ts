@@ -1,12 +1,14 @@
 import sharp from 'sharp';
 import { query } from '@/lib/db';
 import { normalizeTagName } from '@/lib/tagName';
-import { suggestedRating } from '@/lib/ratingRules';
+import { suggestedRating, suggestionConfidence } from '@/lib/ratingRules';
 
 // Client for an autotagger service speaking the Danbooru autotagger API
 // (https://github.com/danbooru/autotagger):
 //   POST {AUTOTAGGER_URL}/evaluate   multipart: file, threshold, limit, format=json
-//   → [{ "filename": "...", "tags": { "1girl": 0.99, "rating:s": 0.8, ... } }]
+//   → [{ "filename": "...", "tags": { "1girl": 0.99, "rating:s": 0.8, ... }, "suggestive": 0.03 }]
+//   POST {AUTOTAGGER_URL}/suggestive multipart: file → [{ "filename": "...", "suggestive": 0.03 }]
+// `suggestive` (CLIP, 0–1) only comes from the bundled service.
 // Works with the stock ghcr.io/danbooru/autotagger image or the bundled
 // WD-tagger service in autotagger/ (which also returns tag categories).
 
@@ -42,6 +44,8 @@ export interface AutotagResult {
   rating: { value: Rating; score: number } | null;
   /** The tagger's confidence for each rating (0–1), or null if it gave none. */
   ratingScores: RatingScores | null;
+  /** How likely the image is suggestive (0–1, CLIP), or null if the service has no CLIP model. */
+  suggestive: number | null;
 }
 
 export class AutotaggerUnavailableError extends Error {}
@@ -56,6 +60,45 @@ interface EvaluateResponse {
   filename?: string;
   tags: Record<string, number>;
   categories?: Record<string, string>;
+  suggestive?: number;
+}
+
+function authHeaders(): Record<string, string> | undefined {
+  return AUTOTAGGER_API_KEY ? { Authorization: `Bearer ${AUTOTAGGER_API_KEY}` } : undefined;
+}
+
+/**
+ * Only the suggestive score, for an image that is already small (a thumbnail).
+ * About half the work of autotagImage; used by the rating check worker.
+ */
+export async function scoreSuggestive(input: Buffer): Promise<number> {
+  if (!isAutotaggerConfigured()) {
+    throw new AutotaggerUnavailableError('Autotagger is not configured (set AUTOTAGGER_URL)');
+  }
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(input)]), 'image');
+  let score: unknown;
+  try {
+    const res = await fetch(`${AUTOTAGGER_URL}/suggestive`, {
+      method: 'POST',
+      body: form,
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.status === 400 || res.status === 413) {
+      throw new UnreadableImageError(`Autotagger could not read the image (HTTP ${res.status})`);
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    score = (Array.isArray(json) ? json[0] : json)?.suggestive;
+  } catch (err: any) {
+    if (err instanceof UnreadableImageError) throw err;
+    throw new AutotaggerUnavailableError(`Autotagger request failed: ${err?.message || err}`);
+  }
+  if (typeof score !== 'number' || !Number.isFinite(score)) {
+    throw new AutotaggerUnavailableError('Autotagger gave no suggestive score');
+  }
+  return score;
 }
 
 /** Tag an image buffer. Throws AutotaggerUnavailableError if the service is not set up or unreachable. */
@@ -96,7 +139,7 @@ export async function autotagImage(input: Buffer): Promise<AutotagResult> {
     const res = await fetch(`${AUTOTAGGER_URL}/evaluate`, {
       method: 'POST',
       body: form,
-      headers: AUTOTAGGER_API_KEY ? { Authorization: `Bearer ${AUTOTAGGER_API_KEY}` } : undefined,
+      headers: authHeaders(),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.status === 400 || res.status === 413) {
@@ -175,11 +218,15 @@ async function mapPredictions(raw: EvaluateResponse): Promise<AutotagResult> {
   const scores = hasRating
     ? (Object.fromEntries(Object.entries(ratingScores).map(([k, v]) => [k, Math.round(Math.min(v, 1) * 1000) / 1000])) as RatingScores)
     : null;
-  const value = suggestedRating(scores);
+  const suggestive = typeof raw.suggestive === 'number' && Number.isFinite(raw.suggestive)
+    ? Math.round(raw.suggestive * 1000) / 1000
+    : null;
+  const value = suggestedRating(scores, suggestive);
   return {
     tags,
-    // Same rule as the check after upload (lib/ratingRules.ts)
-    rating: scores && value ? { value, score: scores[value] } : null,
+    // Same rules as the check after upload (lib/ratingRules.ts)
+    rating: value ? { value, score: Math.round(suggestionConfidence(value, scores, suggestive) * 1000) / 1000 } : null,
     ratingScores: scores,
+    suggestive,
   };
 }

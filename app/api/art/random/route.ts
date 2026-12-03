@@ -33,18 +33,20 @@ interface Art {
 }
 
 const POOL_SIZE = 96;
+const MIN_POOL = 24;
 const RECENT_SIZE = 32;
 const MAX_CHECKS = 400; // tagger calls per pool build (each ~1–5 s; runs in the background)
-const POOL_KEY = 'art:pool:v3';
-const OLD_POOL_KEY = 'art:pool:v2'; // served while the first v3 pool is built
+const POOL_KEY = 'art:pool:v4';
+const OLD_POOL_KEY = 'art:pool:v3'; // served while the first v4 pool (with CLIP's suggestive check) is built
 const SITE_URL = 'https://serika.art';
 // Widths the browser picks for the art pane (next.config deviceSizes ≥ 1080)
 const WARM_WIDTHS = [1080, 1200, 1536, 1920];
 
 async function buildPool(): Promise<Art[]> {
   // 1. Candidates from a page sample, filtered on image columns only (cheap)
-  const candidates = await randomRows<{ id: number; sequential_id: number; url: string; thumbnail_url: string; width: number; height: number; rating_scores: RatingScores | null }>({
-    select: `i.id, i.sequential_id, i.url, i.thumbnail_url, i.width, i.height, i.metadata->'ratingScores' AS rating_scores`,
+  const candidates = await randomRows<{ id: number; sequential_id: number; url: string; thumbnail_url: string; width: number; height: number; rating_scores: RatingScores | null; suggestive: number | null }>({
+    select: `i.id, i.sequential_id, i.url, i.thumbnail_url, i.width, i.height, i.metadata->'ratingScores' AS rating_scores,
+      (i.metadata->>'suggestive')::float8 AS suggestive`,
     where: `i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe' AND i.is_ai_generated = FALSE
       AND i.width >= 1200 AND i.height > 0
       AND (i.width::float / i.height::float) BETWEEN 0.9 AND 2.2`,
@@ -75,17 +77,22 @@ async function buildPool(): Promise<Art[]> {
     if (safe.length >= POOL_SIZE) break;
     if (!artistOf.has(c.id)) continue;
     let scores = c.rating_scores;
-    if (!scores && tagger && checks < MAX_CHECKS) {
+    let suggestive = c.suggestive;
+    if ((!scores || suggestive === null) && tagger && checks < MAX_CHECKS) {
       checks++;
       try {
-        ({ ratingScores: scores } = await checkPostRating({ id: c.id, url: c.url, thumbnailUrl: c.thumbnail_url }));
+        ({ ratingScores: scores, suggestive } = await checkPostRating({ id: c.id, url: c.url, thumbnailUrl: c.thumbnail_url }));
       } catch {
         continue;
       }
     }
     // Without a tagger at all, fall back to the rating alone
-    if (isShowcaseSafe(scores) || (!tagger && !scores)) safe.push(c);
+    if (isShowcaseSafe(scores, suggestive) || (!tagger && !scores)) safe.push(c);
   }
+
+  // Too few (e.g. the tagger is mid-deploy without its CLIP model): don't cache
+  // this, keep serving the previous pool
+  if (tagger && safe.length < MIN_POOL) throw new Error(`Only ${safe.length} showcase-safe posts found`);
 
   const pool = safe
     .map((c) => ({

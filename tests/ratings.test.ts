@@ -1,11 +1,11 @@
-// The four ratings, saved preferences and the tagger's second opinion on "safe" (no network, no database).
+// The four ratings, saved preferences and the CLIP second opinion on "safe" (no network, no database).
 // Run: bun --no-env-file test tests   (or: node --experimental-strip-types --test tests/)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeRatings, normalizeRatingPreference, ratingFilter } from '../lib/contentFilters';
 import { parseRatingsCookie } from '../lib/postsQuery';
 import { mapDanbooruRating } from '../lib/danbooru';
-import { raisedRating, isShowcaseSafe, suggestedRating } from '../lib/ratingRules';
+import { raisedRating, isShowcaseSafe, suggestedRating, suggestionConfidence } from '../lib/ratingRules';
 
 const scores = (safe: number, sensitive: number, questionable = 0, explicit = 0) => ({ safe, sensitive, questionable, explicit });
 
@@ -37,28 +37,38 @@ describe('ratings', () => {
 });
 
 describe('rating check', () => {
-  it('moves safe posts the tagger finds suggestive, and only raises', () => {
-    assert.equal(raisedRating('safe', scores(0.95, 0.05)), null);
-    assert.equal(raisedRating('safe', scores(0.3, 0.7)), 'sensitive');
-    assert.equal(raisedRating('safe', scores(0.2, 0.1, 0.7)), 'questionable');
-    assert.equal(raisedRating('safe', scores(0.05, 0.1, 0.2, 0.65)), 'explicit');
-    assert.equal(raisedRating('safe', scores(0.45, 0.3)), null); // unsure: not more unsafe than safe
-    assert.equal(raisedRating('sensitive', scores(0, 0, 0, 1)), null);
-    assert.equal(raisedRating('questionable', scores(1, 0)), null);
+  it('moves safe posts CLIP finds suggestive to sensitive, and only raises', () => {
+    assert.equal(raisedRating('safe', 0.02), null);
+    assert.equal(raisedRating('safe', 0.5), null);
+    assert.equal(raisedRating('safe', 0.65), 'sensitive');
+    assert.equal(raisedRating('safe', 0.99), 'sensitive'); // never straight to questionable/explicit
+    assert.equal(raisedRating('sensitive', 0.99), null);
+    assert.equal(raisedRating('questionable', 0.01), null);
     assert.equal(raisedRating('safe', null), null);
+    assert.equal(raisedRating('safe', undefined), null);
   });
 
-  it('suggests the rating the check after upload would give', () => {
-    assert.equal(suggestedRating(scores(0.8, 0.2)), 'safe');
-    assert.equal(suggestedRating(scores(0.3, 0.7)), 'sensitive');
-    assert.equal(suggestedRating(scores(0.05, 0.1, 0.2, 0.65)), 'explicit');
+  it('suggests a rating for new posts', () => {
+    assert.equal(suggestedRating(scores(0.8, 0.2), 0.03), 'safe');
+    // the WD tagger's "sensitive" alone (comic pages, fights) doesn't make it sensitive
+    assert.equal(suggestedRating(scores(0.3, 0.7), 0.1), 'safe');
+    assert.equal(suggestedRating(scores(0.3, 0.7), 0.9), 'sensitive');
+    assert.equal(suggestedRating(scores(0.2, 0.1, 0.7), 0.9), 'questionable');
+    assert.equal(suggestedRating(scores(0.05, 0.1, 0.2, 0.65), 0.2), 'explicit');
+    assert.equal(suggestedRating(null, 0.8), 'sensitive');
+    assert.equal(suggestedRating(scores(0.3, 0.7)), 'safe'); // no CLIP score
     assert.equal(suggestedRating(null), null);
+    assert.equal(suggestionConfidence('sensitive', null, 0.8), 0.8);
+    assert.ok(Math.abs(suggestionConfidence('safe', scores(0.6, 0.4), 0.1) - 0.9) < 1e-9);
+    assert.equal(suggestionConfidence('explicit', scores(0.05, 0.1, 0.2, 0.65), 0.2), 0.65);
   });
 
-  it('only showcases posts the tagger is sure are safe', () => {
-    assert.equal(isShowcaseSafe(scores(0.93, 0.05)), true);
-    assert.equal(isShowcaseSafe(scores(0.6, 0.4)), false);
-    assert.equal(isShowcaseSafe(null), false);
-    assert.equal(isShowcaseSafe({}), false);
+  it('only showcases posts both checks find plainly safe', () => {
+    assert.equal(isShowcaseSafe(scores(0.93, 0.05), 0.01), true);
+    assert.equal(isShowcaseSafe(scores(0.93, 0.05), 0.4), false);
+    assert.equal(isShowcaseSafe(scores(0.6, 0.4), 0.01), false);
+    assert.equal(isShowcaseSafe(scores(0.93, 0.05), null), false);
+    assert.equal(isShowcaseSafe(null, 0.01), false);
+    assert.equal(isShowcaseSafe({}, undefined), false);
   });
 });
