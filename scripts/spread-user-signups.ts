@@ -1,9 +1,9 @@
 // Spreads out sign-up dates that a database issue piled onto a few days.
 //
 // Every user created on one of the --days (default: 2026-05-16 and 2026-05-28)
-// gets a random created_at between the first real sign-up and now, never after
-// that user's first comment when that falls inside the range. Post dates are not
-// used: they were shuffled long ago and would pile users up again.
+// who has posts signs up shortly (up to an hour) before their first post or
+// comment, whichever came first. Users without posts get a random created_at
+// between the first real sign-up and now, never after their first comment.
 // The old values are written to users-created-at-backup.json first.
 //
 //   bun --env-file=.env.local scripts/spread-user-signups.ts            # dry run
@@ -21,7 +21,7 @@ const BACKUP = 'users-created-at-backup.json';
 
 const db = new pg.Pool({ connectionString: process.env.POSTGRES_URL, max: 2 });
 
-type Row = { id: string; created_at: Date; updated_at: Date; first_activity: Date | null };
+type Row = { id: string; created_at: Date; updated_at: Date; first_post: Date | null; first_comment: Date | null };
 
 async function restore() {
   const saved: { id: string; created_at: string; updated_at: string }[] = JSON.parse(readFileSync(BACKUP, 'utf-8'));
@@ -39,7 +39,8 @@ async function main() {
 
   const { rows } = await db.query<Row>(
     `SELECT u.id, u.created_at, u.updated_at,
-            (SELECT min(created_at) FROM comments WHERE user_id = u.id) AS first_activity
+            (SELECT min(created_at) FROM images WHERE user_id = u.id) AS first_post,
+            (SELECT min(created_at) FROM comments WHERE user_id = u.id) AS first_comment
        FROM users u
       WHERE (u.created_at AT TIME ZONE 'UTC')::date = ANY($1::date[])`,
     [DAYS]
@@ -52,16 +53,24 @@ async function main() {
   ).rows[0].t.getTime() as number;
   const end = Date.now();
 
+  let fromPosts = 0;
   const moves = rows.map((r) => {
-    const act = r.first_activity?.getTime();
-    const latest = act && act > start && act < end ? act : end;
-    const t = new Date(start + Math.random() * (latest - start));
+    const post = r.first_post?.getTime();
+    const comment = r.first_comment?.getTime();
+    let t: Date;
+    if (post) {
+      fromPosts++;
+      t = new Date(Math.min(post, comment ?? post) - Math.random() * 60 * 60 * 1000);
+    } else {
+      const latest = comment && comment > start && comment < end ? comment : end;
+      t = new Date(start + Math.random() * (latest - start));
+    }
     return { id: r.id, created_at: t.toISOString(), updated_at: new Date(Math.max(r.updated_at.getTime(), t.getTime())).toISOString() };
   });
 
   const perMonth = new Map<string, number>();
   for (const m of moves) perMonth.set(m.created_at.slice(0, 7), (perMonth.get(m.created_at.slice(0, 7)) ?? 0) + 1);
-  console.log(`${APPLY ? 'Moving' : 'Dry run:'} ${moves.length} users, ${new Date(start).toISOString().slice(0, 10)} → now`);
+  console.log(`${APPLY ? 'Moving' : 'Dry run:'} ${moves.length} users: ${fromPosts} to their first post, the rest random from ${new Date(start).toISOString().slice(0, 10)} to now`);
   console.log([...perMonth].sort().map(([m, n]) => `  ${m}  ${n}`).join('\n'));
   if (!APPLY) return;
 
