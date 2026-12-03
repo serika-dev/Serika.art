@@ -81,8 +81,10 @@ const SPEED_PRESETS: Record<Exclude<SpeedMode, 'custom'>, SpeedSettings> = {
 };
 
 // Current active settings (can be changed at runtime)
-let currentMode: SpeedMode = 'insane';
-let currentSettings: SpeedSettings = { ...SPEED_PRESETS.insane };
+// Starts at the gentlest preset: the worker shares this process (and the server)
+// with the live site, and faster modes grew it to ~9.5 GB and took the host down.
+let currentMode: SpeedMode = 'default';
+let currentSettings: SpeedSettings = { ...SPEED_PRESETS.default };
 
 // Getters for current settings
 export function getCurrentMode(): SpeedMode { return currentMode; }
@@ -192,7 +194,8 @@ async function downloadAndUploadImage(
     timeout: 60000,
     maxContentLength: 100 * 1024 * 1024,
   });
-  const imageBuffer = Buffer.from(imageResponse.data);
+  // Node's axios already returns a Buffer; Buffer.from() would copy every download
+  const imageBuffer: Buffer = Buffer.isBuffer(imageResponse.data) ? imageResponse.data : Buffer.from(imageResponse.data);
 
   // Throws InvalidImageError for truncated/corrupt/unsupported files
   const checked = await checkImage(imageBuffer);

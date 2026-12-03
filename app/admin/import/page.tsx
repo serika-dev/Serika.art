@@ -67,7 +67,7 @@ export default function ImportPage() {
   const [submitting, setSubmitting] = useState(false);
 
   // Speed mode
-  const [speedMode, setSpeedMode] = useState<SpeedMode>('insane');
+  const [speedMode, setSpeedMode] = useState<SpeedMode>('default');
   const [speedSettings, setSpeedSettings] = useState<SpeedSettings>({
     concurrentJobs: 10,
     concurrentImports: 50,
