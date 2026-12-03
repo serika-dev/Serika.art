@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 // Background imports use the dedicated bounded import pool so they can never
 // exhaust connections needed by live web requests.
 import { importQuery as query, withImportTransaction as withTransaction } from '@/lib/db';
@@ -185,7 +186,7 @@ async function getOrCreateTagsBulk(
 async function downloadAndUploadImage(
   fileUrl: string,
   postId: number
-): Promise<{ mainUrl: string; thumbnailUrl: string; width: number; height: number; contentType: string }> {
+): Promise<{ mainUrl: string; thumbnailUrl: string; width: number; height: number; contentType: string; fileId: string }> {
   const imageResponse = await axios.get(fileUrl, {
     responseType: 'arraybuffer',
     timeout: 60000,
@@ -197,19 +198,19 @@ async function downloadAndUploadImage(
   const checked = await checkImage(imageBuffer);
   const { width, height, ext } = checked;
 
-  const timestamp = Date.now();
-  const rand = Math.random().toString(36).substring(7);
-  const mainFilename = `${timestamp}-${rand}-danbooru-${postId}.${ext}`;
-  const thumbFilename = `thumb-${timestamp}-${rand}-danbooru-${postId}.jpg`;
+  // Files are named by a UUID, so the CDN URL says nothing about where the post came from
+  const fileId = randomUUID();
+  const mainFilename = `${fileId}.${ext}`;
+  const thumbFilename = `${fileId}.jpg`;
 
   const thumbBuffer = await makeThumbnail(imageBuffer);
   // Both files or neither: a B2 refusal fails this post's import
   const [mainUrl, thumbnailUrl] = await uploadAllToB2([
-    { file: imageBuffer, filename: mainFilename, contentType: checked.contentType },
-    { file: thumbBuffer, filename: thumbFilename, contentType: 'image/jpeg', folder: 'thumbnails' },
+    { file: imageBuffer, filename: mainFilename, contentType: checked.contentType, prefixTime: false },
+    { file: thumbBuffer, filename: thumbFilename, contentType: 'image/jpeg', folder: 'thumbnails', prefixTime: false },
   ]);
 
-  return { mainUrl, thumbnailUrl, width, height, contentType: checked.contentType };
+  return { mainUrl, thumbnailUrl, width, height, contentType: checked.contentType, fileId };
 }
 
 interface ImportResult {
@@ -235,7 +236,7 @@ async function importSinglePost(post: DanbooruPost): Promise<ImportResult> {
       return { success: false, error: 'No file URL', postId: post.id, skipped: true };
     }
 
-    const { mainUrl, thumbnailUrl, width, height, contentType } = await downloadAndUploadImage(fileUrl, post.id);
+    const { mainUrl, thumbnailUrl, width, height, contentType, fileId } = await downloadAndUploadImage(fileUrl, post.id);
 
     // Get/create tags using bulk operation
     const tagData = extractDanbooruTags(post);
@@ -245,6 +246,7 @@ async function importSinglePost(post: DanbooruPost): Promise<ImportResult> {
       danbooruId: post.id,
       danbooruRating: post.rating,
       md5: post.md5,
+      fileId,
       source: post.source || `https://danbooru.donmai.us/posts/${post.id}`,
       importedAt: new Date().toISOString(),
     };

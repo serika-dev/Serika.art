@@ -80,7 +80,7 @@ async function main() {
   if (USER_UPLOADS) {
     const r = await pool.query<Row>(
       `SELECT id, sequential_id, url, thumbnail_url FROM images
-       WHERE NOT deleted AND url LIKE $1 || '%' AND url NOT LIKE '%danbooru-%'`,
+       WHERE NOT deleted AND url LIKE $1 || '%' AND NOT (COALESCE(metadata, '{}'::jsonb) ? 'danbooruId') AND url NOT LIKE '%danbooru-%'`,
       [CDN]
     );
     deep.push(...r.rows);

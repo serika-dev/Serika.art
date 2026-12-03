@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import {
@@ -36,7 +37,7 @@ async function checkAdminAuth(request: NextRequest) {
 async function downloadAndUploadImage(
   fileUrl: string,
   postId: number
-): Promise<{ mainUrl: string; thumbnailUrl: string; width: number; height: number; contentType: string }> {
+): Promise<{ mainUrl: string; thumbnailUrl: string; width: number; height: number; contentType: string; fileId: string }> {
   // Download the image
   const imageResponse = await axios.get(fileUrl, { responseType: 'arraybuffer' });
   const imageBuffer = Buffer.from(imageResponse.data);
@@ -45,16 +46,16 @@ async function downloadAndUploadImage(
   const checked = await checkImage(imageBuffer);
   const { width, height, ext } = checked;
 
-  // Generate unique filename with proper folder structure
-  const timestamp = Date.now();
-  const mainFilename = `${timestamp}-danbooru-${postId}.${ext}`;
-  const thumbFilename = `thumb-${timestamp}-danbooru-${postId}.jpg`;
+  // Files are named by a UUID, so the CDN URL says nothing about where the post came from
+  const fileId = randomUUID();
+  const mainFilename = `${fileId}.${ext}`;
+  const thumbFilename = `${fileId}.jpg`;
 
   // Upload main image and thumbnail; both or neither
   const thumbnailBuffer = await makeThumbnail(imageBuffer);
   const [mainUrl, thumbnailUrl] = await uploadAllToB2([
-    { file: imageBuffer, filename: mainFilename, contentType: checked.contentType },
-    { file: thumbnailBuffer, filename: thumbFilename, contentType: 'image/jpeg', folder: 'thumbnails' },
+    { file: imageBuffer, filename: mainFilename, contentType: checked.contentType, prefixTime: false },
+    { file: thumbnailBuffer, filename: thumbFilename, contentType: 'image/jpeg', folder: 'thumbnails', prefixTime: false },
   ]);
 
   return {
@@ -63,6 +64,7 @@ async function downloadAndUploadImage(
     width,
     height,
     contentType: checked.contentType,
+    fileId,
   };
 }
 
@@ -83,7 +85,7 @@ async function importDanbooruPost(post: DanbooruPost): Promise<ImportResult> {
       return { success: false, error: 'No file URL available (post may be deleted or restricted)', postId: post.id, skipped: true };
     }
 
-    const { mainUrl, thumbnailUrl, width, height, contentType } = await downloadAndUploadImage(
+    const { mainUrl, thumbnailUrl, width, height, contentType, fileId } = await downloadAndUploadImage(
       fileUrl,
       post.id
     );
@@ -123,6 +125,7 @@ async function importDanbooruPost(post: DanbooruPost): Promise<ImportResult> {
         danbooruId: post.id,
         danbooruRating: post.rating,
         md5: post.md5,
+        fileId,
         source: post.source || `https://danbooru.donmai.us/posts/${post.id}`,
         importedAt: new Date().toISOString(),
       };

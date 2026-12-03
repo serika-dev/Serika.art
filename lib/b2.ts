@@ -48,10 +48,12 @@ export async function uploadToB2(
   file: Buffer,
   filename: string,
   contentType: string,
-  folder = 'uploads'
+  folder = 'uploads',
+  /** false: store as `${folder}/${filename}`, for names that are already unique (UUIDs) */
+  prefixTime = true
 ): Promise<string> {
   const sanitizedFilename = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
-  const key = `${folder}/${Date.now()}-${sanitizedFilename}`;
+  const key = prefixTime ? `${folder}/${Date.now()}-${sanitizedFilename}` : `${folder}/${sanitizedFilename}`;
 
   try {
     const command = new PutObjectCommand({
@@ -99,10 +101,10 @@ export function b2KeyFromUrl(url: string): string {
  * go up and throws, so a post is never created with a missing file.
  */
 export async function uploadAllToB2(
-  files: { file: Buffer; filename: string; contentType: string; folder?: string }[]
+  files: { file: Buffer; filename: string; contentType: string; folder?: string; prefixTime?: boolean }[]
 ): Promise<string[]> {
   const results = await Promise.allSettled(
-    files.map((f) => uploadToB2(f.file, f.filename, f.contentType, f.folder))
+    files.map((f) => uploadToB2(f.file, f.filename, f.contentType, f.folder, f.prefixTime))
   );
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (!failed) return results.map((r) => (r as PromiseFulfilledResult<string>).value);
