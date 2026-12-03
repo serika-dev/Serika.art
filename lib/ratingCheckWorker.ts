@@ -86,6 +86,11 @@ const CANDIDATE = `i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe
 
 type Post = { id: number; url: string; thumbnail_url: string | null };
 
+/** Move the backlog cursor on, unless someone reset it while the batch ran (then theirs wins). */
+async function advanceCursor(from: number, to: number) {
+  await importQuery(`UPDATE counters SET value = $2 WHERE name = $3 AND value = $1`, [from, to, CURSOR]);
+}
+
 async function readCounter(name: string): Promise<number> {
   const res = await importQuery(`SELECT value FROM counters WHERE name = $1`, [name]);
   return Number(res.rows[0]?.value ?? 0);
@@ -140,7 +145,7 @@ async function loop() {
 
     if (batch.rows.length === 0) {
       if (cursor - SCAN_WINDOW > 0) {
-        await setCounter(CURSOR, cursor - SCAN_WINDOW);
+        await advanceCursor(cursor, cursor - SCAN_WINDOW);
         continue;
       }
       console.log('[rating-check] Reached the oldest post, rescanning later');
@@ -150,7 +155,7 @@ async function loop() {
     }
 
     await checkAll(batch.rows);
-    await setCounter(CURSOR, batch.rows[batch.rows.length - 1].id);
+    await advanceCursor(cursor, batch.rows[batch.rows.length - 1].id);
     await sleep(PAUSE_BETWEEN_BATCHES_MS);
   }
 }
