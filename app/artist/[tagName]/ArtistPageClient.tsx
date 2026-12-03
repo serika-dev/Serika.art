@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import type { ArtistProfile } from '@/lib/artistProfile';
 import { useAuth } from '@/lib/AuthContext';
 import Link from 'next/link';
+import PreviewLink from '@/components/PreviewLink';
 import NextImage from 'next/image';
 import { 
   Loader2, 
@@ -1624,7 +1625,7 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
                     {sampleImages.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2">
                         {sampleImages.slice(0, 6).map((img, i) => (
-                          <Link key={img._id} href={`/image/${img.sequentialId}`}
+                          <PreviewLink key={img._id} sequentialId={img.sequentialId}
                             className="relative aspect-square rounded-lg overflow-hidden bg-zinc-800 hover:opacity-80 transition">
                             {/* CDN thumbnails (320px, cached a year): no optimizer round trip */}
                             <NextImage
@@ -1636,7 +1637,7 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
                               fetchPriority={i < 3 ? 'high' : 'auto'}
                               className="object-cover"
                             />
-                          </Link>
+                          </PreviewLink>
                         ))}
                       </div>
                     ) : (

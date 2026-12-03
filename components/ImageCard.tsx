@@ -1,15 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import Link from 'next/link';
 import NextImage from 'next/image';
 import { Heart, Eye, Sparkles } from 'lucide-react';
 import { Image } from '@/lib/models';
 import { postHeadline } from '@/lib/seo';
-import { countPreviewView } from '@/lib/previewViews';
-
-// A card counts as viewed once at least half of it has been on screen this long
-const PREVIEW_VIEW_MS = 1000;
+import { usePreviewView } from '@/components/PreviewLink';
 
 interface ImageCardProps {
   image: Image;
@@ -55,31 +52,7 @@ export default function ImageCard({ image, priority = false, preload = false }: 
   const thumb = image.thumbnailUrl || image.url;
   const cardRef = useRef<HTMLAnchorElement>(null);
 
-  useEffect(() => {
-    const el = cardRef.current;
-    const id = image.sequentialId;
-    if (!el || !id || typeof IntersectionObserver === 'undefined') return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          timer ??= setTimeout(() => {
-            countPreviewView(id);
-            observer.disconnect();
-          }, PREVIEW_VIEW_MS);
-        } else if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      },
-      { threshold: 0.5 }
-    );
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      if (timer) clearTimeout(timer);
-    };
-  }, [image.sequentialId]);
+  usePreviewView(cardRef, image.sequentialId);
 
   return (
     <Link ref={cardRef} href={`/image/${image.sequentialId}`} className="group block">

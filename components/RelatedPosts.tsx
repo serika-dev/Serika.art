@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import PreviewLink from '@/components/PreviewLink';
 import { relatedForTag } from '@/lib/relatedPosts';
 import { displayTag, postHeadline } from '@/lib/seo';
 
@@ -56,8 +57,8 @@ export default async function RelatedPosts({ post, artist, character, series, va
                 const alt = postHeadline(img.tags);
                 return (
                   <li key={img.sequentialId}>
-                    <Link
-                      href={`/image/${img.sequentialId}`}
+                    <PreviewLink
+                      sequentialId={img.sequentialId}
                       title={alt}
                       className="block aspect-square overflow-hidden rounded-xl border border-border/40 bg-muted transition-colors hover:border-primary/40"
                     >
@@ -71,7 +72,7 @@ export default async function RelatedPosts({ post, artist, character, series, va
                         height={320}
                         className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
                       />
-                    </Link>
+                    </PreviewLink>
                   </li>
                 );
               })}
