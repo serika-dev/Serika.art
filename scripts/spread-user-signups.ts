@@ -3,12 +3,14 @@
 // Every user created on one of the --days (default: 2026-05-16 and 2026-05-28)
 // who has posts signs up shortly (up to an hour) before their first post or
 // comment, whichever came first. Users without posts get a random created_at
-// between the first real sign-up and now, never after their first comment.
+// between the site launch (--start, default 2025-08-01) and now, never after
+// their first comment.
 // The old values are written to users-created-at-backup.json first.
 //
 //   bun --env-file=.env.local scripts/spread-user-signups.ts            # dry run
 //   bun --env-file=.env.local scripts/spread-user-signups.ts --apply
 //   ... --days=2026-05-16,2026-05-28
+//   ... --start=2025-08-01   earliest random sign-up date
 //   ... --restore   put the backed-up dates back
 
 import { existsSync, readFileSync, writeFileSync } from 'fs';
@@ -17,6 +19,7 @@ import pg from 'pg';
 const APPLY = process.argv.includes('--apply');
 const RESTORE = process.argv.includes('--restore');
 const DAYS = (process.argv.find((a) => a.startsWith('--days='))?.split('=')[1] ?? '2026-05-16,2026-05-28').split(',');
+const START = process.argv.find((a) => a.startsWith('--start='))?.split('=')[1] ?? '2025-08-01';
 const BACKUP = 'users-created-at-backup.json';
 
 const db = new pg.Pool({ connectionString: process.env.POSTGRES_URL, max: 2 });
@@ -45,12 +48,8 @@ async function main() {
       WHERE (u.created_at AT TIME ZONE 'UTC')::date = ANY($1::date[])`,
     [DAYS]
   );
-  const start = (
-    await db.query(
-      `SELECT min(created_at) AS t FROM users WHERE NOT ((created_at AT TIME ZONE 'UTC')::date = ANY($1::date[]))`,
-      [DAYS]
-    )
-  ).rows[0].t.getTime() as number;
+  const start = Date.parse(`${START}T00:00:00Z`);
+  if (Number.isNaN(start)) throw new Error(`--start=${START} is not a date`);
   const end = Date.now();
 
   let fromPosts = 0;
