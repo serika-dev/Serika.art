@@ -33,6 +33,17 @@ docker run ... -e API_KEY=some-long-secret serika-autotagger
 AUTOTAGGER_API_KEY=some-long-secret   # on the site
 ```
 
+### Suggestive score (CLIP)
+
+Every `/evaluate` result also carries `"suggestive": 0–1`, and `POST /suggestive`
+(same `file` field) returns only that score, at about half the cost. It comes
+from CLIP ViT-B/16 (LAION-2B, exported to ONNX at build time by
+`export_clip.py`) and a linear probe in `clip_probe.json`, trained on Danbooru's
+"general" vs "questionable" posts. Danbooru's "sensitive" rating, and the WD
+rating that learned it, also covers fights, kisses and comic pages; this score
+doesn't. Serika.art moves safe posts scoring ≥ 0.65 to Sensitive (on 176
+hand-checked posts: 41 of 51 suggestive ones caught, 1 of 89 fine ones moved).
+
 ### Using the stock Danbooru autotagger instead
 
 ```bash
