@@ -34,6 +34,41 @@ export async function GET(request: NextRequest) {
     const userId = searchParams.get('user_id');
     const minWidth = parseInt(searchParams.get('min_width') || '0');
     const minHeight = parseInt(searchParams.get('min_height') || '0');
+    // Keyset paging for walking the whole listing: the post_id of the last
+    // image on the previous page. Deep page numbers get slow (OFFSET reads
+    // every skipped row); a cursor costs the same on every page.
+    const cursorParam = searchParams.get('cursor');
+    const cursor = cursorParam === null ? null : Number(cursorParam);
+    const byId = sort === 'id' || sort === 'id_desc';
+    const keyset = byId || sort === 'newest' || sort === 'oldest';
+    if (cursor !== null) {
+      if (!Number.isInteger(cursor) || cursor < 1) {
+        return apiError('cursor must be a post_id from a previous response', 400, 'INVALID_CURSOR');
+      }
+      if (!keyset) {
+        return apiError('cursor only works with sort=newest, oldest, id or id_desc', 400, 'INVALID_CURSOR');
+      }
+      // Date sorts look up the cursor post's timestamp, so it has to exist
+      if (!byId) {
+        const found = await dbQuery(`SELECT 1 FROM images WHERE sequential_id = $1`, [cursor]);
+        if (found.rowCount === 0) {
+          return apiError('cursor does not match any post', 400, 'INVALID_CURSOR');
+        }
+      }
+    }
+
+    // Post id range, e.g. after_id=1000000&sort=id to start partway through the archive
+    const idBound = (name: string) => {
+      const v = searchParams.get(name);
+      return v === null ? null : Number(v);
+    };
+    const afterId = idBound('after_id');
+    const beforeId = idBound('before_id');
+    for (const [name, v] of [['after_id', afterId], ['before_id', beforeId]] as const) {
+      if (v !== null && (!Number.isInteger(v) || v < 0)) {
+        return apiError(`${name} must be a post_id`, 400, 'INVALID_ID');
+      }
+    }
 
     const skip = (page - 1) * limit;
 
@@ -51,7 +86,7 @@ export async function GET(request: NextRequest) {
       const { found, missing } = await resolveTags(tagNames);
       if (found.length === 0) {
         return apiResponse([], {
-          pagination: { page, limit, total: 0, pages: 0 },
+          pagination: { page, limit, total: 0, pages: 0, next_cursor: null },
         });
       }
       if (missing.length > 0) {
@@ -83,8 +118,17 @@ export async function GET(request: NextRequest) {
       whereClauses.push(await textSearchSql('i', search, sql));
     }
 
+    if (afterId !== null) {
+      whereClauses.push(`i.sequential_id > ${sql.add(afterId)}`);
+    }
+
+    if (beforeId !== null) {
+      whereClauses.push(`i.sequential_id < ${sql.add(beforeId)}`);
+    }
+
     // Determine sort
-    let sortClause = 'i.created_at DESC';
+    // post id breaks ties so pages never skip or repeat posts with the same timestamp
+    let sortClause = 'i.created_at DESC, i.sequential_id DESC';
     if (sort === 'popular') {
       sortClause = 'i.upvotes DESC, i.views DESC';
     } else if (sort === 'favorites') {
@@ -92,16 +136,39 @@ export async function GET(request: NextRequest) {
     } else if (sort === 'views') {
       sortClause = 'i.views DESC';
     } else if (sort === 'oldest') {
-      sortClause = 'i.created_at ASC';
+      sortClause = 'i.created_at ASC, i.sequential_id ASC';
+    } else if (sort === 'id') {
+      sortClause = 'i.sequential_id ASC';
+    } else if (sort === 'id_desc') {
+      sortClause = 'i.sequential_id DESC';
     }
 
     const where = whereClauses.join(' AND ');
     const queryParams = sql.values;
 
+    // The cursor only narrows the page query; the total still counts the whole listing.
+    // Its timestamp is read in SQL, since JS dates would drop the microseconds.
+    let pageWhere = where;
+    const pageParams = [...queryParams];
+    if (cursor !== null) {
+      pageParams.push(cursor);
+      const after = sort === 'oldest' || sort === 'id';
+      pageWhere += byId
+        ? ` AND i.sequential_id ${after ? '>' : '<'} $${pageParams.length}`
+        : ` AND (i.created_at, i.sequential_id) ${after ? '>' : '<'}
+        (SELECT c.created_at, c.sequential_id FROM images c WHERE c.sequential_id = $${pageParams.length})`;
+    }
+
     // Broad listings answer with an estimate while the exact count is cached in the background
     let estimate: number | null = null;
     if (!search && !userId && !minWidth && !minHeight) {
       estimate = tagRefs.length > 0 ? Math.min(...tagRefs.map((t) => t.count)) : await approximateImageCount();
+      // Scale it to the share of post ids the range covers
+      if (afterId !== null || beforeId !== null) {
+        const maxId = Number((await dbQuery(`SELECT max(sequential_id) AS m FROM images`)).rows[0].m) || 1;
+        const span = (beforeId ?? maxId + 1) - (afterId ?? 0) - 1;
+        estimate = Math.round(estimate * Math.min(1, Math.max(0, span) / maxId));
+      }
     }
 
     // Get count and results in parallel
@@ -124,19 +191,23 @@ export async function GET(request: NextRequest) {
             `SELECT ${V1_COLUMNS}, u.username as u_username
              FROM images i
              LEFT JOIN users u ON u.id = i.user_id
-             WHERE ${where}
+             WHERE ${pageWhere}
              ORDER BY ${sortClause}
-             LIMIT $${sql.next} OFFSET $${sql.next + 1}`,
-            [...queryParams, limit, skip]
+             LIMIT $${pageParams.length + 1} OFFSET $${pageParams.length + 2}`,
+            [...pageParams, limit, cursor !== null ? 0 : skip]
           ).then((r) => r.rows),
     ]);
     const imagesResult = { rows };
 
     const images = imagesResult.rows;
+    const nextCursor =
+      keyset && images.length === limit
+        ? images[images.length - 1].sequential_id
+        : null;
 
     if (images.length === 0) {
       return apiResponse([], {
-        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+        pagination: { page, limit, total, pages: Math.ceil(total / limit), next_cursor: null },
       });
     }
 
@@ -193,8 +264,9 @@ export async function GET(request: NextRequest) {
         limit,
         total,
         pages: Math.ceil(total / limit),
-        has_next: page < Math.ceil(total / limit),
+        has_next: cursor !== null ? nextCursor !== null : page < Math.ceil(total / limit),
         has_prev: page > 1,
+        next_cursor: nextCursor,
       },
     });
   } catch (error) {

@@ -18,7 +18,10 @@ export const endpoints: Endpoint[] = [
       { name: 'limit', type: 'integer', default: '20', description: 'Results per page. Min: 1, Max: 100.' },
       { name: 'tags', type: 'string', description: 'Comma-separated tag names. Only images matching ALL tags are returned (intersection).' },
       { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings: safe, sensitive, questionable, explicit. Sensitive is suggestive but not explicit.' },
-      { name: 'sort', type: 'string', default: 'newest', description: 'Sort order: newest, oldest, popular, favorites, views, random.' },
+      { name: 'sort', type: 'string', default: 'newest', description: 'Sort order: newest, oldest, id (post_id ascending), id_desc, popular, favorites, views, random.' },
+      { name: 'after_id', type: 'integer', description: 'Only posts with a post_id greater than this. With sort=id, starts the listing at that point in the archive.' },
+      { name: 'before_id', type: 'integer', description: 'Only posts with a post_id less than this.' },
+      { name: 'cursor', type: 'integer', description: 'With sort=newest, oldest, id or id_desc: the next_cursor from the previous response. Returns the page after it and ignores page. Use this to walk the whole listing; it stays fast where deep page numbers get slow.' },
       { name: 'ai', type: 'boolean', description: 'Set to true to only return AI-generated images.' },
       { name: 'q', type: 'string', description: 'Full-text search across tags, descriptions, and usernames.' },
       { name: 'user_id', type: 'string', description: 'Filter by uploader user ID.' },
@@ -47,12 +50,14 @@ export const endpoints: Endpoint[] = [
     }
   ],
   "meta": {
-    "pagination": { "page": 1, "limit": 20, "total": 2535893, "pages": 126795, "has_next": true, "has_prev": false }
+    "pagination": { "page": 1, "limit": 20, "total": 2535893, "pages": 126795, "has_next": true, "has_prev": false, "next_cursor": 3086270 }
   }
 }`,
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/images?page=1&limit=20&tags=landscape,nature&sort=popular"`,
     notes: [
+      'To go through posts from oldest to newest, request sort=oldest&limit=100, then pass each response\'s meta.pagination.next_cursor as cursor until it is null.',
+      'To start from a known post, use sort=id&after_id=<post_id> and keep following next_cursor. Post ids only go up, so this is the most stable order for syncing.',
       'Tag filtering uses intersection — all specified tags must be present on the image.',
       'The sort=random option uses PostgreSQL RANDOM() and is not deterministic between requests.',
       'Results exclude deleted and unlisted images automatically.',
