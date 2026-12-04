@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**282 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.3.1.
+**284 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.4.0.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -11,7 +11,6 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
-- **New footer** — the footer now opens with an invitation to share your art: Create account and Upload if you're signed out, Upload and Your profile if you're signed in. Below it, links sit in four labelled groups (Browse, Build, Help, Legal), now including the Changelog and the Android app, with the version and live status at the bottom.
 
 ### Bug Fixes
 
@@ -20,6 +19,15 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Security
 
 ### Removed
+
+---
+
+## v1.4.0 — 2026-12-04
+
+**Tag:** `v1.4.0` · **Commit:** `a9c09ba`
+
+### Changes
+- **New footer** — the footer now opens with an invitation to share your art: Create account and Upload if you're signed out, Upload and Your profile if you're signed in. Below it, links sit in four labelled groups (Browse, Build, Help, Legal), now including the Changelog and the Android app, with the version and live status at the bottom.
 
 ---
 
