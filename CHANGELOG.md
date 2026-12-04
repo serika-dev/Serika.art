@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**276 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.2.0.
+**278 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.2.1.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -9,18 +9,28 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ## Unreleased
 
 ### Features
-- **Wikis for top artists** — the 50 most-posted artists now have researched wiki pages with an infobox, career history, notable works, links and sources, plus up-to-date bios and social links on their profiles.
 
 ### Changes
 
 ### Bug Fixes
-- **Artist wiki formatting** — citations now show as numbered footnotes with a References list, links inside italic or bold text work, and links in the middle of a sentence are no longer missed. On phones the infobox sits above the article instead of squeezing the text into a narrow column.
 
 ### Performance
 
 ### Security
 
 ### Removed
+
+---
+
+## v1.2.1 — 2026-12-04
+
+**Tag:** `v1.2.1` · **Commit:** `a4cc4f9`
+
+### Features
+- **Wikis for top artists** — the 50 most-posted artists now have researched wiki pages with an infobox, career history, notable works, links and sources, plus up-to-date bios and social links on their profiles.
+
+### Bug Fixes
+- **Artist wiki formatting** — citations now show as numbered footnotes with a References list, links inside italic or bold text work, and links in the middle of a sentence are no longer missed. On phones the infobox sits above the article instead of squeezing the text into a narrow column.
 
 ---
 
