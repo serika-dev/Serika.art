@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import NsfwBlur from '@/components/NsfwBlur';
 import PreviewLink from '@/components/PreviewLink';
 import { relatedForTag } from '@/lib/relatedPosts';
 import { displayTag, postHeadline } from '@/lib/seo';
@@ -13,13 +14,16 @@ interface Props {
   artist?: string;
   character?: string;
   series?: string;
-  /** "artist": a bigger "Latest works by …" grid for artist pages */
+  /**
+   * "artist": a bigger "Latest works by …" grid for artist pages, with every
+   * rating; works the visitor's settings don't allow are blurred.
+   */
   variant?: 'post' | 'artist';
 }
 
-async function section(tag: string, post: Props['post'], perSection: number) {
+async function section(tag: string, post: Props['post'], perSection: number, allRatings: boolean) {
   // Safe posts only suggest safe posts; NSFW posts may show all ratings
-  const result = await relatedForTag(tag, post.rating === 'safe');
+  const result = await relatedForTag(tag, !allRatings && post.rating === 'safe');
   if (!result) return null;
   const images = result.images.filter((img) => img.sequentialId !== post.sequentialId).slice(0, perSection);
   return images.length >= 3 ? { tag: result.tag, total: result.total, images } : null;
@@ -35,7 +39,7 @@ export default async function RelatedPosts({ post, artist, character, series, va
     ].filter(Boolean) as { tag: string; label: (t: string) => string }[];
 
     const sections = (
-      await Promise.all(picks.map(async (p) => ({ ...p, data: await section(p.tag, post, perSection) })))
+      await Promise.all(picks.map(async (p) => ({ ...p, data: await section(p.tag, post, perSection, variant === 'artist') })))
     ).filter((s) => s.data);
     if (sections.length === 0) return null;
 
@@ -62,16 +66,18 @@ export default async function RelatedPosts({ post, artist, character, series, va
                       title={alt}
                       className="block aspect-square overflow-hidden rounded-xl border border-border/40 bg-muted transition-colors hover:border-primary/40"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={img.thumbnailUrl}
-                        alt={alt}
-                        loading="lazy"
-                        decoding="async"
-                        width={320}
-                        height={320}
-                        className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
-                      />
+                      <NsfwBlur rating={variant === 'artist' ? img.rating : null}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img.thumbnailUrl}
+                          alt={alt}
+                          loading="lazy"
+                          decoding="async"
+                          width={320}
+                          height={320}
+                          className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                        />
+                      </NsfwBlur>
                     </PreviewLink>
                   </li>
                 );

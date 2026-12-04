@@ -43,13 +43,14 @@ export async function getArtistProfile(tagName: string) {
 
   const reviewSummary = reviewsResult.rows[0];
 
-  // A few recent safe works for the profile page (the page always expected these)
+  // A few recent works for the profile page, every rating: the page blurs the
+  // ones the visitor's settings don't allow (and only uses Safe ones as avatar)
   const recent = await listImages({
-    page: 1, limit: 6, tags: [tag.name], ratings: ['safe'], sort: 'newest',
+    page: 1, limit: 6, tags: [tag.name], ratings: ['safe', 'sensitive', 'questionable', 'explicit'], sort: 'newest',
     aiOnly: false, hideAI: false, q: '', userId: null, username: null,
   }).catch(() => null);
   const sampleImages = recent && recent.success
-    ? recent.images.map((img) => ({ _id: String(img.id), sequentialId: img.sequential_id, thumbnailUrl: img.thumbnail_url || img.url }))
+    ? recent.images.map((img) => ({ _id: String(img.id), sequentialId: img.sequential_id, thumbnailUrl: img.thumbnail_url || img.url, rating: img.rating }))
     : [];
 
   return {

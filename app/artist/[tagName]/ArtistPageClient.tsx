@@ -5,6 +5,7 @@ import type { ArtistProfile } from '@/lib/artistProfile';
 import { useAuth } from '@/lib/AuthContext';
 import Link from 'next/link';
 import PreviewLink from '@/components/PreviewLink';
+import NsfwBlur from '@/components/NsfwBlur';
 import NextImage from 'next/image';
 import { 
   Loader2, 
@@ -122,6 +123,7 @@ interface SampleImage {
   sequentialId: number;
   thumbnailUrl: string;
   url: string;
+  rating?: string;
 }
 
 interface Claim {
@@ -491,6 +493,8 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
   const [artist, setArtist] = useState<Artist | null>(initial.artist as unknown as Artist);
   const [tag, setTag] = useState<Tag | null>(initial.tag as unknown as Tag);
   const [sampleImages, setSampleImages] = useState<SampleImage[]>(initial.sampleImages as SampleImage[]);
+  // Never fall back to an NSFW work for the avatar
+  const safeSample = sampleImages.find((img) => !img.rating || img.rating === 'safe');
   const [imageCount, setImageCount] = useState(initial.imageCount || 0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -1099,7 +1103,7 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
             {/* Avatar */}
             <div className="relative">
               <Avatar className="w-28 h-28 border-4 border-zinc-950 shadow-xl">
-                <AvatarImage src={editing ? (editAvatarUrl || sampleImages[0]?.thumbnailUrl) : (artist.avatarUrl || sampleImages[0]?.thumbnailUrl)} />
+                <AvatarImage src={editing ? (editAvatarUrl || safeSample?.thumbnailUrl) : (artist.avatarUrl || safeSample?.thumbnailUrl)} />
                 <AvatarFallback className="text-2xl bg-red-600/20 text-red-300">
                   {formatTagName(artist.tagName).charAt(0).toUpperCase()}
                 </AvatarFallback>
@@ -1306,11 +1310,13 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
                                           : "border-zinc-700 hover:border-zinc-500"
                                       )}
                                     >
-                                      <img
-                                        src={img.thumbnailUrl || img.url}
-                                        alt={`Artwork ${img.sequentialId}`}
-                                        className="w-full h-full object-cover"
-                                      />
+                                      <NsfwBlur rating={img.rating} label={false}>
+                                        <img
+                                          src={img.thumbnailUrl || img.url}
+                                          alt={`Artwork ${img.sequentialId}`}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </NsfwBlur>
                                       {artworkLink === `https://serika.art/image/${img.sequentialId}` && (
                                         <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
                                           <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center">
@@ -1627,16 +1633,18 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
                         {sampleImages.slice(0, 6).map((img, i) => (
                           <PreviewLink key={img._id} sequentialId={img.sequentialId}
                             className="relative aspect-square rounded-lg overflow-hidden bg-zinc-800 hover:opacity-80 transition">
-                            {/* CDN thumbnails (320px, cached a year): no optimizer round trip */}
-                            <NextImage
-                              src={img.thumbnailUrl}
-                              alt={`${artist.tagName.replace(/_/g, ' ')} artwork #${img.sequentialId}`}
-                              fill
-                              unoptimized
-                              loading={i < 3 ? 'eager' : 'lazy'}
-                              fetchPriority={i < 3 ? 'high' : 'auto'}
-                              className="object-cover"
-                            />
+                            <NsfwBlur rating={img.rating}>
+                              {/* CDN thumbnails (320px, cached a year): no optimizer round trip */}
+                              <NextImage
+                                src={img.thumbnailUrl}
+                                alt={`${artist.tagName.replace(/_/g, ' ')} artwork #${img.sequentialId}`}
+                                fill
+                                unoptimized
+                                loading={i < 3 ? 'eager' : 'lazy'}
+                                fetchPriority={i < 3 ? 'high' : 'auto'}
+                                className="object-cover"
+                              />
+                            </NsfwBlur>
                           </PreviewLink>
                         ))}
                       </div>

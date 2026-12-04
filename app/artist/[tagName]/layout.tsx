@@ -57,7 +57,7 @@ export default async function ArtistLayout({ children, params }: Props) {
     <>
       {children}
       {/* Server-rendered so the artist's work is in the HTML crawlers read */}
-      <RelatedPosts post={{ sequentialId: -1, rating: 'safe' }} artist={slug} variant="artist" />
+      <RelatedPosts post={{ sequentialId: -1, rating: 'all' }} artist={slug} variant="artist" />
     </>
   );
 }

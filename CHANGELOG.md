@@ -9,10 +9,14 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ## Unreleased
 
 ### Features
+- **Tags directory** — the Tags page is redesigned like the Artists directory: every tag gets a card with three cover images, with filters for General, Characters, Series, Artists and Meta (each with its count), sorting by most posts, A–Z or newest, an A–Z bar, search and pages.
 
 ### Changes
+- **Daily cover art** — artist and tag cards now show three random artworks instead of the newest, picked fresh each day and the same for everyone. Covers prefer Safe posts and never repeat pages of the same artwork.
+- **NSFW is blurred, not hidden, on artist pages** — artist pages and the directory now show an artist's Sensitive, Questionable and Explicit work blurred, with a note saying which rating to turn on in Settings to see it. If your settings already allow that rating, it shows normally. Feeds still hide ratings you haven't turned on.
 
 ### Bug Fixes
+- **Artist cards respond to clicks** — cards and header links on the Artists page open straight away instead of sometimes doing nothing.
 
 ### Performance
 

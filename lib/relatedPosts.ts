@@ -15,6 +15,7 @@ import { swrCached } from '@/lib/swrCache';
 export interface RelatedThumb {
   sequentialId: number;
   thumbnailUrl: string;
+  rating: string;
   tags: { name: string; type: string }[];
 }
 
@@ -31,7 +32,7 @@ async function loadRelated(tagId: number, safeOnly: boolean): Promise<RelatedThu
     await client.query(`SET LOCAL statement_timeout = '2000ms'`);
     const rows = (
       await client.query(
-        `SELECT i.id, i.sequential_id, COALESCE(i.thumbnail_url, i.url) AS thumb
+        `SELECT i.id, i.sequential_id, i.rating, COALESCE(i.thumbnail_url, i.url) AS thumb
          FROM image_tags it
          JOIN images i ON i.id = it.image_id
          WHERE it.tag_id = $1
@@ -59,7 +60,7 @@ async function loadRelated(tagId: number, safeOnly: boolean): Promise<RelatedThu
       list.push({ name: t.name, type: t.type });
       byImage.set(t.image_id, list);
     }
-    return rows.map((r) => ({ sequentialId: r.sequential_id, thumbnailUrl: r.thumb, tags: byImage.get(r.id) || [] }));
+    return rows.map((r) => ({ sequentialId: r.sequential_id, thumbnailUrl: r.thumb, rating: r.rating, tags: byImage.get(r.id) || [] }));
   });
 }
 
@@ -70,7 +71,7 @@ export async function relatedForTag(tag: string, safeOnly: boolean): Promise<Rel
     const ref = found[0];
     if (!ref) return null;
     const images = await swrCached(
-      `related:v2:${ref.id}:${safeOnly ? 's' : 'a'}`,
+      `related:v3:${ref.id}:${safeOnly ? 's' : 'a'}`,
       { freshSeconds: 3600, maxAgeSeconds: 86400 },
       () => loadRelated(ref.id, safeOnly)
     );
