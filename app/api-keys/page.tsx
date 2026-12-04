@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Key, Plus, Trash2, Copy, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -359,6 +360,12 @@ export default function ApiKeysPage() {
                   min={0}
                 />
               </div>
+
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                By creating a key you agree to the{' '}
+                <Link href="/api-terms" target="_blank" className="text-violet-300 hover:underline">API terms</Link>, including
+                that nothing from the API may be used to train AI.
+              </p>
 
               <div className="flex justify-end gap-3 pt-4">
                 <Button variant="outline" onClick={() => setShowCreateModal(false)}>

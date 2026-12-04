@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Lock, Globe, KeyRound, Gauge, AlertTriangle, ShieldCheck, Zap, BookOpen, Wand2 } from 'lucide-react';
+import { Lock, Globe, KeyRound, Gauge, AlertTriangle, ShieldCheck, Zap, BookOpen, Wand2, Ban } from 'lucide-react';
 import { endpoints, type Endpoint, type Param } from './endpoints';
 import DocsNav, { type NavGroup } from '@/components/docs/DocsNav';
 import { CodePanel } from '@/components/docs/CodePanel';
@@ -28,6 +28,7 @@ const GUIDE: { id: string; label: string }[] = [
   { id: 'rate-limits', label: 'Rate limits' },
   { id: 'permissions', label: 'Permissions' },
   { id: 'errors', label: 'Errors' },
+  { id: 'terms', label: 'Terms of use' },
 ];
 
 const methodStyle: Record<string, string> = {
@@ -189,6 +190,7 @@ const ERRORS: [number, string, string][] = [
   [400, 'FILE_TOO_LARGE', 'File exceeds 50MB'],
   [400, 'NOT_ENOUGH_TAGS', 'Fewer than 5 distinct tags on an upload'],
   [400, 'INVALID_RATING', 'Rating is not safe, sensitive, questionable or explicit'],
+  [400, 'INVALID_CURSOR', 'cursor is not a post_id, or used with a sort other than newest, oldest, id, id_desc'],
   [401, 'UNAUTHORIZED', 'Missing or invalid API key'],
   [403, 'FORBIDDEN', 'Key lacks the permission, or you may not act on this post'],
   [404, 'NOT_FOUND', 'No such resource'],
@@ -292,6 +294,21 @@ export default function ApiDocsPage() {
               </div>
             ))}
           </div>
+        </GuideSection>
+
+        <GuideSection id="terms" icon={Ban} title="Terms of use">
+          <p>
+            Using the API means agreeing to the <Link href="/api-terms" className="text-violet-300 hover:underline">API terms</Link>.
+            The short version:
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              <strong className="text-foreground">No AI training.</strong> Nothing from the API (images, tags or any other data) may be used
+              to train or fine-tune a model or to build a dataset for one. Keys used for this are revoked.
+            </li>
+            <li>Link back to the post on Serika.art and keep the artist tags with it.</li>
+            <li>Don&apos;t mirror the site or get around rate limits.</li>
+          </ul>
         </GuideSection>
 
         {grouped.map((group) => (
