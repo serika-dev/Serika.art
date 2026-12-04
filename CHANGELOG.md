@@ -1,12 +1,30 @@
 # Serika.art — Changelog
 
-**265 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v0.2.0.
+**267 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.0.0.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
 ---
 
 ## Unreleased
+
+### Features
+
+### Changes
+
+### Bug Fixes
+
+### Performance
+
+### Security
+
+### Removed
+
+---
+
+## v1.0.0 — 2026-12-04
+
+**Tag:** `v1.0.0` · **Commit:** `419b703`
 
 ### Features
 - **Public API v1 grew up** — 13 new endpoints: posts by the number in their URL, their comments, favorites and votes; recent comments; a user's uploads; tag autocomplete and related tags; artist profiles; and `/me`, `/me/favorites` and `/rate_limit` for your own account. Plus search, trending, bulk fetch and single-tag lookups.
@@ -58,8 +76,6 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 - **AI training crawlers** (GPTBot, ClaudeBot, CCBot, Bytespider, Google-Extended and others) are blocked in robots.txt.
 - **Unlisted images** are excluded from every public API response.
 - **Known scraper ranges** are blocked, and the autotagger image runs a patched Pillow.
-
-### Removed
 
 ---
 
