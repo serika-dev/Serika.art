@@ -1,12 +1,30 @@
 # Serika.art — Changelog
 
-**274 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.1.1.
+**276 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.2.0.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
 ---
 
 ## Unreleased
+
+### Features
+
+### Changes
+
+### Bug Fixes
+
+### Performance
+
+### Security
+
+### Removed
+
+---
+
+## v1.2.0 — 2026-12-04
+
+**Tag:** `v1.2.0` · **Commit:** `52d3401`
 
 ### Features
 - **Tags directory** — the Tags page is redesigned like the Artists directory: every tag gets a card with three cover images, with filters for General, Characters, Series, Artists and Meta (each with its count), sorting by most posts, A–Z or newest, an A–Z bar, search and pages.
@@ -17,12 +35,6 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 
 ### Bug Fixes
 - **Artist cards respond to clicks** — cards and header links on the Artists page open straight away instead of sometimes doing nothing.
-
-### Performance
-
-### Security
-
-### Removed
 
 ---
 
