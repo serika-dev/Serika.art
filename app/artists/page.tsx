@@ -5,6 +5,7 @@ import { query } from '@/lib/db';
 import { swrCached } from '@/lib/swrCache';
 import { displayTag } from '@/lib/seo';
 import { cn } from '@/lib/utils';
+import { SHOWCASE_MAX_SUGGESTIVE, SUGGESTIVE_THRESHOLD } from '@/lib/ratingRules';
 
 export const metadata: Metadata = {
   title: 'Artists – Browse Every Artist on Serika Booru',
@@ -28,9 +29,29 @@ interface ArtistRow {
   avatar_url: string | null;
   bio: string | null;
   thumbs: string[] | null;
+  /** True when the covers had to come from Sensitive posts (no Safe ones). */
+  sensitive: boolean;
 }
 
 const PER_PAGE = 48;
+const RECENT = 24; // newest Safe posts per artist considered for covers
+
+// Tags that make a Safe post a poor cover (still Safe, but suggestive). Covers
+// prefer posts with none of them; it's a preference, never a hard filter.
+const RISKY_TAGS = [
+  'large_breasts', 'huge_breasts', 'cleavage', 'nipples', 'covered_nipples', 'swimsuit', 'bikini',
+  'one-piece_swimsuit', 'underwear', 'panties', 'pantyshot', 'bra', 'lingerie', 'thong', 'ass', 'ass_focus',
+  'breast_focus', 'nude', 'completely_nude', 'bottomless', 'topless', 'spread_legs', 'playboy_bunny', 'leotard',
+  'highleg', 'sideboob', 'underboob', 'groin', 'cameltoe', 'garter_straps', 'fishnets', 'skirt_lift', 'bondage',
+  'partially_visible_vulva', 'sexually_suggestive', 'crotch', 'see-through',
+];
+
+async function riskyTagIds(): Promise<number[]> {
+  return swrCached('artists:risky-tag-ids:v1', { freshSeconds: 86400, maxAgeSeconds: 7 * 86400 }, async () => {
+    const res = await query<{ id: number }>(`SELECT id FROM tags WHERE name = ANY($1)`, [RISKY_TAGS]);
+    return res.rows.map((r) => r.id);
+  });
+}
 const MAX_PAGE = 500; // deeper than this, search or jump by letter
 const LETTERS = ['0', ...'abcdefghijklmnopqrstuvwxyz'];
 const STATUSES: { id: Status; label: string }[] = [
@@ -46,6 +67,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const plainBio = (bio: string) =>
   bio
     .replace(/\bh[1-6]\.\s*/g, '')
+    .replace(/(^|\s)#{1,6}\s+/g, '$1')
     .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (_, a, b) => (b || a).replace(/_/g, ' '))
     .replace(/"([^"]+)":\S+/g, '$1')
     .replace(/\[\/?(?:b|i|u|s|spoiler|quote|code|expand)[^\]]*\]/gi, '')
@@ -70,9 +92,15 @@ async function directoryStats() {
   });
 }
 
-/** One page of artists with up to three covers each (their newest safe posts). Cached per filter for 10 minutes. */
+/**
+ * One page of artists with up to three covers each, from their Safe posts
+ * (preferring ones the suggestive check found plainly fine); only artists with
+ * no usable Safe post fall back to Sensitive ones (shown blurred).
+ * Questionable and Explicit posts are never covers.
+ * Cached per filter for 10 minutes.
+ */
 async function artistPage(o: { status: Status; sort: Sort; q: string; letter: string; page: number }) {
-  const key = `artists:directory:v1:${o.status}:${o.sort}:${o.letter}:${o.page}:${o.q}`;
+  const key = `artists:directory:v4:${o.status}:${o.sort}:${o.letter}:${o.page}:${o.q}`;
   return swrCached(key, { freshSeconds: 600, maxAgeSeconds: 86400 }, async () => {
     const where = [`t.type = 'artist'`, `t.count > 0`];
     const values: unknown[] = [];
@@ -89,30 +117,64 @@ async function artistPage(o: { status: Status; sort: Sort; q: string; letter: st
       where.push(`t.name >= $${values.length - 1} AND t.name < $${values.length}`);
     }
     values.push(PER_PAGE + 1, (o.page - 1) * PER_PAGE);
+    const limitIdx = values.length - 1;
+    values.push(await riskyTagIds().catch(() => [] as number[]));
+    const riskyIdx = values.length;
 
+    // Pick the page first, then look covers up for just those rows (with the
+    // lookups in the same query, every skipped row of a deep page paid for them)
+    const order = o.sort === 'name' ? 'name' : 'count DESC, name';
     const res = await query<ArtistRow>(
-      `SELECT t.name, t.count, a.verified, a.claimed_by_username, a.avatar_url, a.bio, c.thumbs
-       FROM tags t
-       LEFT JOIN artists a ON a.tag_id = t.id
+      `WITH page AS MATERIALIZED (
+         SELECT t.id, t.name, t.count, a.verified, a.claimed_by_username, a.avatar_url, a.bio
+         FROM tags t
+         LEFT JOIN artists a ON a.tag_id = t.id
+         WHERE ${where.join(' AND ')}
+         ORDER BY ${o.sort === 'name' ? 't.name' : 't.count DESC, t.name'}
+         LIMIT $${limitIdx} OFFSET $${limitIdx + 1}
+       )
+       SELECT t.name, t.count, t.verified, t.claimed_by_username, t.avatar_url, t.bio,
+              COALESCE(c.thumbs, f.thumbs) AS thumbs,
+              (c.thumbs IS NULL AND f.thumbs IS NOT NULL) AS sensitive
+       FROM page t
        LEFT JOIN LATERAL (
+         -- Among the newest ${RECENT} Safe posts: ones without suggestive tags first;
+         -- within those, ones the suggestive check scored as plainly fine, then
+         -- unchecked ones, then borderline ones
          SELECT array_agg(x.thumbnail_url) AS thumbs FROM (
-           SELECT i.thumbnail_url FROM image_tags it
-           JOIN images i ON i.id = it.image_id
-           WHERE it.tag_id = t.id AND i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe'
-           ORDER BY it.image_id DESC
+           SELECT z.thumbnail_url FROM (
+             SELECT i.thumbnail_url, it.image_id, (i.metadata->>'suggestive')::float8 AS suggestive,
+                    EXISTS (SELECT 1 FROM image_tags r WHERE r.image_id = it.image_id AND r.tag_id = ANY($${riskyIdx}::int[])) AS risky
+             FROM image_tags it
+             JOIN images i ON i.id = it.image_id
+             WHERE it.tag_id = t.id AND i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe'
+             ORDER BY it.image_id DESC
+             LIMIT ${RECENT}
+           ) z
+           WHERE z.suggestive IS NULL OR z.suggestive < ${SUGGESTIVE_THRESHOLD}
+           ORDER BY z.risky, CASE WHEN z.suggestive < ${SHOWCASE_MAX_SUGGESTIVE} THEN 0 WHEN z.suggestive IS NULL THEN 1 ELSE 2 END, z.image_id DESC
            LIMIT 3
          ) x
        ) c ON TRUE
-       WHERE ${where.join(' AND ')}
-       ORDER BY ${o.sort === 'name' ? 't.name' : 't.count DESC, t.name'}
-       LIMIT $${values.length - 1} OFFSET $${values.length}`,
+       -- Fallback, only looked at when the artist has no Safe post
+       LEFT JOIN LATERAL (
+         SELECT array_agg(y.thumbnail_url) AS thumbs FROM (
+           SELECT i.thumbnail_url FROM image_tags it
+           JOIN images i ON i.id = it.image_id
+           WHERE c.thumbs IS NULL
+             AND it.tag_id = t.id AND i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'sensitive'
+           ORDER BY it.image_id DESC
+           LIMIT 3
+         ) y
+       ) f ON TRUE
+       ORDER BY ${order}`,
       values
     );
     return { rows: res.rows.slice(0, PER_PAGE), hasNext: res.rows.length > PER_PAGE };
   });
 }
 
-function Covers({ thumbs, name }: { thumbs: string[]; name: string }) {
+function Covers({ thumbs, name, sensitive }: { thumbs: string[]; name: string; sensitive: boolean }) {
   if (thumbs.length === 0) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-violet-500/25 via-fuchsia-500/10 to-transparent">
@@ -123,7 +185,8 @@ function Covers({ thumbs, name }: { thumbs: string[]; name: string }) {
   const [a, b, c] = thumbs;
   /* eslint-disable @next/next/no-img-element */
   return (
-    <div className={cn('grid h-full w-full gap-0.5', thumbs.length >= 2 ? 'grid-cols-[2fr_1fr]' : 'grid-cols-1')}>
+    <div className="relative h-full w-full">
+    <div className={cn('grid h-full w-full gap-0.5', thumbs.length >= 2 ? 'grid-cols-[2fr_1fr]' : 'grid-cols-1', sensitive && 'scale-110 blur-xl')}>
       <img src={a} alt={`Art by ${name}`} loading="lazy" decoding="async" className="h-full w-full object-cover text-transparent transition-transform duration-500 group-hover:scale-105" />
       {b && (
         <div className={cn('grid gap-0.5', c ? 'grid-rows-2' : 'grid-rows-1')}>
@@ -131,6 +194,12 @@ function Covers({ thumbs, name }: { thumbs: string[]; name: string }) {
           {c && <img src={c} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover text-transparent" />}
         </div>
       )}
+    </div>
+    {sensitive && (
+      <span className="absolute inset-0 flex items-center justify-center">
+        <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white/90 backdrop-blur-sm">Sensitive</span>
+      </span>
+    )}
     </div>
   );
   /* eslint-enable @next/next/no-img-element */
@@ -290,7 +359,7 @@ export default async function ArtistsPage({ searchParams }: Props) {
                 className="group block overflow-hidden rounded-2xl border border-border/40 bg-card/40 transition-all hover:-translate-y-0.5 hover:border-violet-400/40 hover:bg-card hover:shadow-xl hover:shadow-violet-500/5"
               >
                 <div className="aspect-[16/10] overflow-hidden bg-muted">
-                  <Covers thumbs={(a.thumbs ?? []).filter(Boolean)} name={displayTag(a.name)} />
+                  <Covers thumbs={(a.thumbs ?? []).filter(Boolean)} name={displayTag(a.name)} sensitive={!!a.sensitive} />
                 </div>
                 <div className="relative px-3.5 pb-3.5 pt-3 sm:px-4">
                   {a.avatar_url && (

@@ -415,8 +415,8 @@ export default function ApiKeysPage() {
           {/* Endpoint limits */}
           <div className="bg-background p-6 sm:p-7 lg:col-span-2">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-              <p className="text-sm font-medium text-muted-foreground">Endpoint limits</p>
-              <p className="text-xs text-muted-foreground">Expensive endpoints also have a smaller limit of their own</p>
+              <p className="text-sm font-medium text-muted-foreground">Endpoint limits <span className="font-normal">· per minute</span></p>
+              <p className="text-xs text-muted-foreground">Expensive endpoints also have a smaller per-minute limit of their own</p>
             </div>
             <ul className="mt-5 grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               {account.buckets.map((b) => {
@@ -427,7 +427,7 @@ export default function ApiKeysPage() {
                     <div className="flex items-baseline justify-between gap-3 text-sm">
                       <span className="truncate">{b.label}</span>
                       <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                        {fmt(used)}/{fmt(b.limit)}
+                        {fmt(used)}/{fmt(b.limit)} a min
                       </span>
                     </div>
                     <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-muted">

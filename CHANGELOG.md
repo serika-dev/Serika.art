@@ -11,6 +11,8 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
+- **Safer artist covers** — the Artists directory picks cover art from Safe posts, preferring ones without suggestive content; artists with no Safe posts get blurred Sensitive covers, and Questionable or Explicit posts are never used. Artist bios no longer show wiki formatting.
+- **Endpoint limits say they're per minute** on the API keys page.
 
 ### Bug Fixes
 
