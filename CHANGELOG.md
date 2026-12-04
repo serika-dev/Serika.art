@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**272 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.1.0.
+**274 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.1.1.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -11,8 +11,6 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
-- **Safer artist covers** — the Artists directory picks cover art from Safe posts, preferring ones without suggestive content; artists with no Safe posts get blurred Sensitive covers, and Questionable or Explicit posts are never used. Artist bios no longer show wiki formatting.
-- **Endpoint limits say they're per minute** on the API keys page.
 
 ### Bug Fixes
 
@@ -21,6 +19,16 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Security
 
 ### Removed
+
+---
+
+## v1.1.1 — 2026-12-04
+
+**Tag:** `v1.1.1` · **Commit:** `5f041a4`
+
+### Changes
+- **Safer artist covers** — the Artists directory picks cover art from Safe posts, preferring ones without suggestive content; artists with no Safe posts get blurred Sensitive covers, and Questionable or Explicit posts are never used. Artist bios no longer show wiki formatting.
+- **Endpoint limits say they're per minute** on the API keys page.
 
 ---
 
