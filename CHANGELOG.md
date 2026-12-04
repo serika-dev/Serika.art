@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**267 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.0.0.
+**272 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.1.0.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -11,16 +11,26 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
-- **Every artist in the Artists directory** — /artists now lists all 330,000+ artists, not just claimed profiles, with cover art from their newest posts, filters for claimed, verified and unclaimed artists, search, sorting by posts or A–Z, and an A–Z jump bar.
 
 ### Bug Fixes
-- **Android builds work again** — app releases and nightly builds failed at the Android SDK setup; GitHub releases now carry that version's changelog as their notes.
 
 ### Performance
 
 ### Security
 
 ### Removed
+
+---
+
+## v1.1.0 — 2026-12-04
+
+**Tag:** `v1.1.0` · **Commit:** `947e40b`
+
+### Changes
+- **Every artist in the Artists directory** — /artists now lists all 330,000+ artists, not just claimed profiles, with cover art from their newest posts, filters for claimed, verified and unclaimed artists, search, sorting by posts or A–Z, and an A–Z jump bar.
+
+### Bug Fixes
+- **Android builds work again** — app releases and nightly builds failed at the Android SDK setup; GitHub releases now carry that version's changelog as their notes.
 
 ---
 
