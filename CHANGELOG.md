@@ -1,0 +1,115 @@
+# Serika.art — Changelog
+
+**265 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v0.2.0.
+
+Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
+
+---
+
+## Unreleased
+
+### Features
+- **Public API v1 grew up** — 13 new endpoints: posts by the number in their URL, their comments, favorites and votes; recent comments; a user's uploads; tag autocomplete and related tags; artist profiles; and `/me`, `/me/favorites` and `/rate_limit` for your own account. Plus search, trending, bulk fetch and single-tag lookups.
+- **Walk the whole archive** — cursor paging, `after_id`/`before_id`, `sort=id`, Danbooru-style `page=b100000`, and `created_before`/`created_after` date filters on the image list, all fast at any depth.
+- **API terms** — a dedicated API Terms of Use page. Using anything from the API to train AI was already against the terms of service; the API terms make it explicit and broader (datasets, labelling, passing content on). Creating a key now requires agreeing to them.
+- **Rate limits per account** — 60 requests a minute for members, 120 with Serika+, 180 for moderators, 1,000 for admins, shared by all your keys, plus Danbooru-style limits for expensive endpoints. 429 responses carry `Retry-After`.
+- **Redesigned API keys page** — live usage this minute, your plan, every endpoint limit, access presets (read only, read & write, custom) and expiry, with the terms agreement on creation.
+- **Redesigned API docs** — a quickstart, an endpoint index, request examples in cURL, JavaScript and Python, and every possible response per endpoint in a status dropdown, checked against the code.
+- **Autotagger** — tag and rating suggestions on upload, run on every new post, with a suggestive score so suggestive art moves out of Safe on its own. AI-generated images are marked from their metadata.
+- **Sensitive rating** — for suggestive art that isn't explicit, alongside Safe, Questionable and Explicit.
+- **Redesigned upload page** — one big dropzone first, then a preview beside tags, rating and details, with drag and drop anywhere on the page, pasting from the clipboard and a fixed Publish bar. Uploads up to 100 MB.
+- **Tagging guidelines** — a guide page and a 5-tag minimum for new posts.
+- **Artists** — an /artists directory, artist pages for artists nobody has claimed yet, and an artist wiki.
+- **Views from previews** — a post counts a view when its card is seen in a feed, a related-posts strip or an artist page.
+- **Hide AI-generated posts by default** on listings, with a toggle to show them.
+- **Status and announcements** — a Better Stack status badge in the footer and incident announcements on the site.
+- **SerikaPlace banner** and a donation widget for the CDN bill.
+- **Admin panel** — a shared sidebar, a live dashboard and a full tags page with filters and sorting.
+- **Edit post details** — a full metadata editor with tag suggestions, rating and AI flag.
+- **Changelog and versions** — a What's new page at /changelog, the current version in the footer, and /api/version for the running build.
+
+### Changes
+- **Serika Booru** — the site was rebranded, with new login, contact and DMCA pages in the Serika Accounts split-screen style.
+- **Tags use underscores everywhere**, and `-tag` in searches excludes a tag. Posts filters show exactly what is being searched.
+- **Staff ranks come from serika.moe** — moderators and admins are managed in one place.
+- **Serika Ads** — Serika's own native ad cards share ad slots 50/50 with ExoClick, keep working with uBlock Origin, and Serika+ subscribers see no ads.
+- **Imported images are named by a random id** instead of `danbooru-<id>` on the CDN.
+- **Post images** — about 1280px WebP samples by default, with the full-size original on demand.
+- **Bug reports and feature requests** from the contact page go to Serika Issues.
+- **Discord links** point at the live invite.
+
+### Bug Fixes
+- **SerikaPlace banner stays dismissed** across reloads and pages.
+- **Uploads over 10 MB** no longer fail to parse, and broken images or storage refusals are reported instead of creating broken posts.
+- **Artist pages** stop crashing and handle names with spaces; missing posts return real 404s.
+- **Random artwork** on the sign-in page no longer repeats back to back and answers straight away.
+- **Danbooru imports** stop and explain when Danbooru refuses the request.
+- **Multi-tag searches** with a tag that doesn't exist return nothing instead of silently dropping the tag.
+- **API docs sidebar** highlights the section you clicked.
+
+### Performance
+- **Every API endpoint answers in under a second** — similar images and single tags used to time out after 45 seconds, text search took up to 30 seconds.
+- **Much faster listings and pages** — cached pages and APIs, ISR, direct-CDN thumbnails, less JavaScript, and no layout shift on the posts grid.
+- **Imports no longer slow the site** — a dedicated database pool, a gentler default speed and capped memory use (big imports once took the whole server down).
+- **The database moved from MongoDB to PostgreSQL**, with indexes for every listing.
+
+### Security
+- **The API no longer returns deleted or unlisted posts**, and deleting a post without an uploader needs an admin.
+- **AI training crawlers** (GPTBot, ClaudeBot, CCBot, Bytespider, Google-Extended and others) are blocked in robots.txt.
+- **Unlisted images** are excluded from every public API response.
+- **Known scraper ranges** are blocked, and the autotagger image runs a patched Pillow.
+
+### Removed
+
+---
+
+## v0.2.0 — 2026-01-25
+
+**Tag:** `v0.2.0` · **Commit:** `bde42ca`
+
+Android app release.
+
+### Changes
+- **Modern Android UI** — a full redesign with animations, a filter drawer with tag search and suggestions, and clearer rating labels.
+
+### Bug Fixes
+- **Mass selection refreshes properly** in the Android app, and image cards and the tags screen build again.
+
+---
+
+## v0.1.0 — 2026-01-23
+
+**Tag:** `v0.1.0` · **Commit:** `9930898`
+
+Android app releases v0.0.2 to v0.1.0, all on launch day.
+
+### Features
+- **Sign in with Serika Accounts** in the Android app, including through a login proxy, and Bearer-token auth on the API for apps.
+- **Sorting, filters and multi-tag search** in the app, plus comments, favorites and voting.
+- **Mass selection** — like, favorite or download many posts at once.
+- **Auto-update** — the app downloads and installs new versions itself.
+
+### Bug Fixes
+- **Images open by their post number**, tags load on the detail screen, and login works again after a model mismatch.
+
+---
+
+## v0.0.1 — 2026-01-23
+
+**Tag:** `v0.0.1` · **Commit:** `cbe6f28`
+
+Everything from the site's launch on December 8, 2025, plus the first Android app build.
+
+### Features
+- **Serika.art launches** — an anime art image board with posts, tags, artists, user profiles, comments, votes and favorites, sign-in through Serika Accounts and anonymous uploads.
+- **Danbooru import** for admins, with unlimited imports, speed modes and job management.
+- **Tag suggestions** with scoring and complementary tags while uploading.
+- **Posts page filters**, sorting (including file size and resolution), infinite scroll and an image count; a /users page.
+- **Ratings remembered** in a cookie, a public API with keys and rate limits, image editing, and a Christmas theme.
+- **Android app** — the first native build, with automatic builds on every release tag.
+
+### Changes
+- **Storage moved to Backblaze B2** from Cloudflare R2.
+- **Search engines** get full metadata, Open Graph tags, structured data and a sitemap.
+
+---

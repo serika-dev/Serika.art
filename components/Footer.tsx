@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import StatusBadge from '@/components/StatusBadge';
+import { APP_VERSION } from '@/lib/version';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -9,7 +10,10 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-col items-center gap-2 sm:items-start">
           <p className="text-xs sm:text-sm text-zinc-400">
-            © {currentYear} Serika. All rights reserved.
+            © {currentYear} Serika. All rights reserved.{' '}
+            <Link href="/changelog" className="font-mono text-zinc-500 transition-colors hover:text-foreground" title="What's new">
+              v{APP_VERSION}
+            </Link>
           </p>
           <StatusBadge />
         </div>

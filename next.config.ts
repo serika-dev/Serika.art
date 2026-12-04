@@ -1,6 +1,29 @@
 import type { NextConfig } from "next";
+import { execSync } from "child_process";
 import { hostname } from "os";
 import path from "path";
+import packageJson from "./package.json";
+
+// ─── Build identity (read it through lib/version.ts) ─────────────────────────
+// Inlined into every bundle via `env` below. The commit comes from the host env
+// (Coolify sets SOURCE_COMMIT), else from git, else "dev". Written back to
+// process.env so build workers agree on one value (client and server bundles
+// must carry the same build time, or anything rendering it would mismatch).
+function resolveBuildSha(): string {
+  const fromEnv =
+    process.env.NEXT_PUBLIC_BUILD_SHA ||
+    process.env.SOURCE_COMMIT ||
+    process.env.COOLIFY_GIT_COMMIT_SHA ||
+    process.env.GIT_COMMIT;
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+  try {
+    return execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"], timeout: 2000 }).toString().trim() || "dev";
+  } catch {
+    return "dev";
+  }
+}
+const BUILD_SHA = (process.env.NEXT_PUBLIC_BUILD_SHA = resolveBuildSha());
+const BUILD_TIME = (process.env.NEXT_PUBLIC_BUILD_TIME ||= new Date().toISOString());
 
 const allowedDevOrigins = process.env.ALLOWED_DEV_ORIGINS
   ? process.env.ALLOWED_DEV_ORIGINS.split(',').map(s => s.trim())
@@ -17,6 +40,12 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   ...(allowedDevOrigins.length > 0 && { allowedDevOrigins }),
+  // Build identity, inlined at build time (see the top of this file)
+  env: {
+    NEXT_PUBLIC_APP_VERSION: packageJson.version,
+    NEXT_PUBLIC_BUILD_SHA: BUILD_SHA,
+    NEXT_PUBLIC_BUILD_TIME: BUILD_TIME,
+  },
   turbopack: {
     root: path.resolve(__dirname),
     resolveAlias: {

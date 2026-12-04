@@ -11,7 +11,10 @@
     "migrate:r2-to-b2": "npx tsx scripts/migrate-r2-to-b2.ts",
     "verify-sync": "npx tsx scripts/verify-and-sync.ts",
     "seed:artist-wikis": "npx tsx scripts/seed-artist-wikis.ts",
-    "cloudflare:optimize": "npx tsx scripts/cloudflare-optimize.ts"
+    "cloudflare:optimize": "npx tsx scripts/cloudflare-optimize.ts",
+    "release": "bun scripts/release.ts",
+    "release:dry": "bun scripts/release.ts --dry-run",
+    "changelog": "bun scripts/changelog-add.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.946.0",
