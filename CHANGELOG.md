@@ -11,6 +11,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
+- **New footer** — the footer now opens with an invitation to share your art: Create account and Upload if you're signed out, Upload and Your profile if you're signed in. Below it, links sit in four labelled groups (Browse, Build, Help, Legal), now including the Changelog and the Android app, with the version and live status at the bottom.
 
 ### Bug Fixes
 
