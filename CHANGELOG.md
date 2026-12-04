@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**280 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.3.0.
+**282 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.3.1.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -11,16 +11,26 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
-- **Link editor shows every platform** — when editing an artist profile, every supported platform is listed at once, grouped (Social, Art & portfolio, Support & commissions, Shops, Video & streaming, Link pages & sites), each with its icon. There's a search box to find a platform and a button to clear a link. A link put in the wrong field (say an Instagram URL under Website) moves to its own platform.
 
 ### Bug Fixes
-- **Artist pictures in the directory** — new profile pictures and bios show on the Artists page straight away instead of after the page's cache expires.
 
 ### Performance
 
 ### Security
 
 ### Removed
+
+---
+
+## v1.3.1 — 2026-12-04
+
+**Tag:** `v1.3.1` · **Commit:** `3771d0e`
+
+### Changes
+- **Link editor shows every platform** — when editing an artist profile, every supported platform is listed at once, grouped (Social, Art & portfolio, Support & commissions, Shops, Video & streaming, Link pages & sites), each with its icon. There's a search box to find a platform and a button to clear a link. A link put in the wrong field (say an Instagram URL under Website) moves to its own platform.
+
+### Bug Fixes
+- **Artist pictures in the directory** — new profile pictures and bios show on the Artists page straight away instead of after the page's cache expires.
 
 ---
 
