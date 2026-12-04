@@ -78,7 +78,13 @@ jobs:
         id: version
         run: echo "VERSION=${RELEASE_TAG#v}" >> $GITHUB_OUTPUT
 
-      # Release notes: this version's section of CHANGELOG.md
+      # Release notes: this version's section of CHANGELOG.md as it is on the
+      # default branch now (edits made after tagging are picked up)
+      - name: Get the current CHANGELOG.md
+        if: env.RELEASE_TAG != ''
+        working-directory: .
+        run: git fetch --depth=1 origin "${{ github.event.repository.default_branch }}" && git show FETCH_HEAD:CHANGELOG.md > current-changelog.md
+
       - name: Release notes from CHANGELOG.md
         if: env.RELEASE_TAG != ''
         working-directory: .
@@ -87,7 +93,7 @@ jobs:
             index($0, v) == 1 { on = 1; next }
             on && /^## / { exit }
             on && !/^\*\*Tag:\*\*/ { print }
-          ' CHANGELOG.md | sed -e '/^---$/d' > release-notes.md
+          ' current-changelog.md | sed -e '/^---$/d' > release-notes.md
           {
             echo ""
             echo "### Install the Android app"
