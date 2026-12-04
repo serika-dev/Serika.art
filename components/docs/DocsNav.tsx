@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -22,21 +22,48 @@ export default function DocsNav({ groups }: { groups: NavGroup[] }) {
   const [filter, setFilter] = useState('');
   const [active, setActive] = useState(groups[0]?.items[0]?.id);
 
+  // Scroll-spy: the active section is the last one whose top has passed the
+  // line sections land on when jumped to (scroll-mt-24 = 96px, plus a little).
+  // After a click the clicked item stays active until the smooth scroll settles,
+  // so the highlight doesn't flicker through the sections in between.
+  const locked = useRef(false);
+  const unlockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const ids = groups.flatMap((g) => g.items.map((i) => i.id));
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id);
-      },
-      { rootMargin: '-80px 0px -70% 0px' }
-    );
-    ids.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (locked.current) return;
+      let current = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= 120) current = id;
+        else break;
+      }
+      // At the very bottom the last sections can never reach the line
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = ids[ids.length - 1];
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [groups]);
+
+  const jump = (id: string) => {
+    setActive(id);
+    locked.current = true;
+    if (unlockTimer.current) clearTimeout(unlockTimer.current);
+    unlockTimer.current = setTimeout(() => (locked.current = false), 900);
+  };
 
   const needle = filter.trim().toLowerCase();
   return (
@@ -63,6 +90,7 @@ export default function DocsNav({ groups }: { groups: NavGroup[] }) {
                   <li key={item.id}>
                     <a
                       href={`#${item.id}`}
+                      onClick={() => jump(item.id)}
                       className={cn(
                         'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors',
                         active === item.id ? 'bg-violet-500/10 font-medium text-violet-200' : 'text-muted-foreground hover:bg-card hover:text-foreground'

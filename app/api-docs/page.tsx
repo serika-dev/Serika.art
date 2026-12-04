@@ -57,6 +57,57 @@ const QUICKSTART_RESPONSE = `{
 }`;
 
 const byId = new Map(endpoints.map((e) => [e.id, e]));
+
+const STATUS_TEXT: Record<number, string> = {
+  400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 422: 'Unprocessable Entity',
+  429: 'Too Many Requests', 500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable',
+};
+const DEFAULT_CODE: Record<number, string> = {
+  400: 'INVALID_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 422: 'INVALID_IMAGE',
+  429: 'RATE_LIMITED', 500: 'INTERNAL_ERROR', 502: 'FETCH_FAILED', 503: 'AUTOTAGGER_UNAVAILABLE',
+};
+const PUBLIC_IP_LIMITED = new Set(['stats', 'list-users', 'random-image']);
+
+function errorBody(status: number, code: string, message: string, headers: string[] = []) {
+  return [`HTTP/1.1 ${status} ${STATUS_TEXT[status] ?? ''}`.trim(), 'Content-Type: application/json', ...headers, '',
+    JSON.stringify({ success: false, error: message, code }, null, 2)].join('\n');
+}
+
+/** Every response an endpoint can give: its success example, its own errors, and the shared key/limit errors. */
+function responseSamples(e: Endpoint): { label: string; code: string }[] {
+  const out: { status: number; code: string; text: string }[] = [];
+  for (const err of e.errorCodes ?? []) {
+    const m = /^([A-Z_]{3,})(?:,\s*[A-Z_]{3,})*(?:\s+or\s+[A-Z_]{3,})?:\s*(.+)$/.exec(err.meaning);
+    const code = m ? m[1] : DEFAULT_CODE[err.code] ?? 'ERROR';
+    const message = (m ? m[2] : err.meaning).replace(/^\w/, (c) => c.toUpperCase());
+    out.push({ status: err.code, code, text: errorBody(err.code, code, message) });
+  }
+  if (e.auth) {
+    out.push({ status: 401, code: 'UNAUTHORIZED', text: errorBody(401, 'UNAUTHORIZED', 'Invalid or inactive API key') });
+    if (e.permission && !out.some((o) => o.status === 403)) {
+      const scope = e.permission.split(' ')[0];
+      out.push({ status: 403, code: 'FORBIDDEN', text: errorBody(403, 'FORBIDDEN', `Missing required permission: ${scope}`) });
+    }
+    out.push({ status: 429, code: 'RATE_LIMITED', text: errorBody(429, 'RATE_LIMITED', 'Rate limit exceeded (60/min). Try again in 31 seconds', ['Retry-After: 31']) });
+  } else if (PUBLIC_IP_LIMITED.has(e.id)) {
+    const limit = e.id === 'random-image' ? 60 : 120;
+    out.push({
+      status: 429,
+      code: 'RATE_LIMITED',
+      text: e.id === 'random-image'
+        ? ['HTTP/1.1 429 Too Many Requests', 'Content-Type: text/plain', 'Retry-After: 31', '', `Rate limit exceeded (${limit}/min). Try again in 31 seconds`].join('\n')
+        : errorBody(429, 'RATE_LIMITED', `Rate limit exceeded (${limit}/min). Try again in 31 seconds`, ['Retry-After: 31']),
+    });
+  }
+  out.sort((a, b) => a.status - b.status);
+  const seen = new Set<string>();
+  return [
+    { label: '200 OK', code: e.responseExample },
+    ...out
+      .map((o) => ({ label: `${o.status} ${o.code}`, code: o.text }))
+      .filter((o) => (seen.has(o.label) ? false : (seen.add(o.label), true))),
+  ];
+}
 const grouped = GROUPS.map((g) => ({ title: g.title, items: g.ids.map((id) => byId.get(id)).filter(Boolean) as Endpoint[] }));
 // Anything added to endpoints.ts but not placed in a group still shows up
 const ungrouped = endpoints.filter((e) => !GROUPS.some((g) => g.ids.includes(e.id)));
@@ -181,16 +232,7 @@ function EndpointSection({ endpoint }: { endpoint: Endpoint }) {
               ]}
             />
           )}
-          <CodePanel
-            title={
-              <>
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden />
-                <span className="font-mono text-zinc-300">200 OK</span>
-                <span>Response</span>
-              </>
-            }
-            samples={[{ label: 'JSON', code: endpoint.responseExample }]}
-          />
+          <CodePanel title="Response" sync={false} picker="select" samples={responseSamples(endpoint)} />
         </div>
       </div>
     </section>

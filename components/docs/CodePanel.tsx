@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronDown, Copy } from 'lucide-react';
 import { Highlight } from '@/components/docs/Highlight';
 import { cn } from '@/lib/utils';
 
@@ -31,24 +31,32 @@ export function CodePanel({
   title,
   samples,
   className,
+  sync = true,
+  picker = 'tabs',
 }: {
   title?: React.ReactNode;
   samples: { label: string; code: string }[];
   className?: string;
+  /** Share the chosen tab with every other synced panel (languages); off for response tabs */
+  sync?: boolean;
+  /** 'select' shows a dropdown instead of tabs (for long lists like response statuses) */
+  picker?: 'tabs' | 'select';
 }) {
   const [lang, setLang] = useState(samples[0].label);
 
   // Remember the language and keep every panel on the page in sync
   useEffect(() => {
+    if (!sync) return;
     const apply = (value: string | null) => value && samples.some((s) => s.label === value) && setLang(value);
     try { apply(localStorage.getItem(LANG_KEY)); } catch {}
     const onChange = (e: Event) => apply((e as CustomEvent<string>).detail);
     window.addEventListener(LANG_EVENT, onChange);
     return () => window.removeEventListener(LANG_EVENT, onChange);
-  }, [samples]);
+  }, [samples, sync]);
 
   const choose = (value: string) => {
     setLang(value);
+    if (!sync) return;
     try { localStorage.setItem(LANG_KEY, value); } catch {}
     window.dispatchEvent(new CustomEvent(LANG_EVENT, { detail: value }));
   };
@@ -56,22 +64,39 @@ export function CodePanel({
 
   return (
     <div className={cn('overflow-hidden rounded-xl border border-white/10 bg-[#0d0d10]', className)}>
-      <div className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
-        {title && <span className="flex min-w-0 items-center gap-2 px-2 text-xs font-medium text-zinc-500">{title}</span>}
-        {samples.length > 1 && samples.map((s) => (
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-white/10 px-2 py-1.5">
+        {title && <span className="flex min-w-0 shrink-0 items-center gap-2 whitespace-nowrap px-2 text-xs font-medium text-zinc-500">{title}</span>}
+        {samples.length > 1 && picker === 'select' && (
+          <div className="relative">
+            <select
+              value={current.label}
+              onChange={(e) => choose(e.target.value)}
+              aria-label="Response"
+              className="cursor-pointer appearance-none rounded-md bg-white/10 py-1 pl-2.5 pr-7 font-mono text-xs font-medium text-white outline-none transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-violet-400/50"
+            >
+              {samples.map((s) => (
+                <option key={s.label} value={s.label} className="bg-zinc-900 text-white">
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-400" aria-hidden />
+          </div>
+        )}
+        {samples.length > 1 && picker === 'tabs' && samples.map((s) => (
           <button
             key={s.label}
             type="button"
             onClick={() => choose(s.label)}
             className={cn(
-              'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+              'shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
               s.label === current.label ? 'bg-white/10 text-white' : 'text-zinc-500 hover:text-zinc-300'
             )}
           >
             {s.label}
           </button>
         ))}
-        <CopyButton text={current.code} className="ml-auto" />
+        <CopyButton text={current.code} className="sticky right-0 ml-auto shrink-0 bg-[#0d0d10]" />
       </div>
       <pre className="max-h-[480px] overflow-auto p-4 text-[13px] leading-relaxed text-zinc-300">
         <code><Highlight code={current.code} /></code>
