@@ -99,13 +99,20 @@ function responseSamples(e: Endpoint): { label: string; code: string }[] {
         : errorBody(429, 'RATE_LIMITED', `Rate limit exceeded (${limit}/min). Try again in 31 seconds`, ['Retry-After: 31']),
     });
   }
+  // One option per status; when a status has several causes, show each one
   out.sort((a, b) => a.status - b.status);
-  const seen = new Set<string>();
+  const byStatus = new Map<number, { code: string; text: string }[]>();
+  for (const o of out) {
+    const list = byStatus.get(o.status) ?? [];
+    if (!list.some((x) => x.code === o.code)) list.push(o);
+    byStatus.set(o.status, list);
+  }
   return [
-    { label: '200 OK', code: e.responseExample },
-    ...out
-      .map((o) => ({ label: `${o.status} ${o.code}`, code: o.text }))
-      .filter((o) => (seen.has(o.label) ? false : (seen.add(o.label), true))),
+    { label: '200', code: e.responseExample },
+    ...[...byStatus].map(([status, list]) => ({
+      label: String(status),
+      code: list.length === 1 ? list[0].text : list.map((x) => `# ${x.code}\n${x.text}`).join('\n\n'),
+    })),
   ];
 }
 const grouped = GROUPS.map((g) => ({ title: g.title, items: g.ids.map((id) => byId.get(id)).filter(Boolean) as Endpoint[] }));

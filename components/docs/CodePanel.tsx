@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, Copy } from 'lucide-react';
 import { Highlight } from '@/components/docs/Highlight';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 export function CopyButton({ text, className }: { text: string; className?: string }) {
@@ -21,6 +22,18 @@ export function CopyButton({ text, className }: { text: string; className?: stri
       {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
     </button>
   );
+}
+
+/** Green for success, blue for rate limits and other "try again later" answers, red for errors. */
+function StatusDot({ status }: { status: string }) {
+  const code = parseInt(status, 10);
+  const tone =
+    code >= 200 && code < 300
+      ? 'bg-emerald-400'
+      : code === 429 || code === 408 || code === 503 || code === 504
+        ? 'bg-sky-400'
+        : 'bg-rose-400';
+  return <span className={cn('h-2 w-2 shrink-0 rounded-full', tone)} aria-hidden />;
 }
 
 const LANG_KEY = 'serika_docs_lang';
@@ -67,21 +80,25 @@ export function CodePanel({
       <div className="flex items-center gap-1 overflow-x-auto border-b border-white/10 px-2 py-1.5">
         {title && <span className="flex min-w-0 shrink-0 items-center gap-2 whitespace-nowrap px-2 text-xs font-medium text-zinc-500">{title}</span>}
         {samples.length > 1 && picker === 'select' && (
-          <div className="relative">
-            <select
-              value={current.label}
-              onChange={(e) => choose(e.target.value)}
-              aria-label="Response"
-              className="cursor-pointer appearance-none rounded-md bg-white/10 py-1 pl-2.5 pr-7 font-mono text-xs font-medium text-white outline-none transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-violet-400/50"
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="Response status"
+              className="flex items-center gap-2 rounded-md bg-white/10 py-1 pl-2.5 pr-2 font-mono text-xs font-medium text-white outline-none transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-violet-400/50"
             >
+              <StatusDot status={current.label} />
+              {current.label}
+              <ChevronDown className="h-3 w-3 text-zinc-400" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-[7rem]">
               {samples.map((s) => (
-                <option key={s.label} value={s.label} className="bg-zinc-900 text-white">
+                <DropdownMenuItem key={s.label} onSelect={() => choose(s.label)} className="gap-2 font-mono text-xs">
+                  <StatusDot status={s.label} />
                   {s.label}
-                </option>
+                  {s.label === current.label && <Check className="ml-auto h-3 w-3 text-zinc-400" />}
+                </DropdownMenuItem>
               ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-400" aria-hidden />
-          </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         {samples.length > 1 && picker === 'tabs' && samples.map((s) => (
           <button
