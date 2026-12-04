@@ -71,7 +71,7 @@ export const endpoints: Endpoint[] = [
       'To start from a known post, use sort=id&after_id=<post_id> and keep following next_cursor. Post ids only go up, so this is the most stable order for syncing.',
       'Tag filtering uses intersection — all specified tags must be present on the image.',
       'sort=random returns a fresh random sample on every request, so page has no effect.',
-      'For broad listings (no q, user_id or size filters), total and pages are estimates.',
+      'For broad listings (no user_id or size filters) and for every q search, total and pages are estimates.',
       'Unknown sort values fall back to newest.',
       'Results exclude deleted and unlisted images automatically.',
     ],
@@ -123,12 +123,13 @@ export const endpoints: Endpoint[] = [
     notes: [
       'Each GET request increments the view counter (non-blocking).',
       'id is the image\'s id (dbid), not the post_id shown in site URLs.',
+      'Deleted posts return 404, and so do unlisted posts unless the key belongs to their uploader.',
     ],
   },
   {
     id: 'delete-image', method: 'DELETE', path: '/api/v1/images/:id', title: 'Delete Image',
     description: 'Permanently delete an image and all associated data.',
-    longDescription: 'Deletes the image record along with all votes, favorites, comments, and tag associations in a single atomic transaction. Tag counts are decremented accordingly. Requires either image ownership or admin rank.',
+    longDescription: 'Deletes the image record along with all votes, favorites, comments, and tag associations in a single atomic transaction. Tag counts are decremented accordingly. Only the uploader or an admin can delete; posts without an uploader (anonymous) need an admin.',
     auth: true, permission: 'images:delete',
     params: [{ name: 'id', type: 'integer', required: true, description: 'The id (dbid) of the image to delete. The image\'s id field from other responses (also returned as dbid). Not post_id: for that, use GET /api/v1/images?after_id=<post_id - 1>&sort=id&limit=1.' }],
     responseExample: `{ "success": true, "data": { "deleted": true, "id": "6172269" }, "meta": { "timestamp": "2026-12-04T12:00:00.000Z" } }`,
@@ -144,7 +145,7 @@ export const endpoints: Endpoint[] = [
   {
     id: 'similar-images', method: 'GET', path: '/api/v1/images/:id/similar', title: 'Similar Images',
     description: 'Find images visually related to a source image based on shared tags.',
-    longDescription: 'Uses a tag-intersection algorithm: finds all other public images that share tags with the source image, ranks them by the number of shared tags (descending), then by upvotes. Only returns images with the same rating as the source. Each result includes shared_tags count and up to 10 tags.',
+    longDescription: 'Takes the source image\'s 10 most specific tags (tags on more than 500,000 posts are skipped), gathers the newest posts carrying each, and ranks them by how many of those tags they share, then by upvotes. Only returns images with the same rating as the source. Each result includes its shared_tags count and up to 10 tags.',
     auth: true, permission: 'images:read',
     params: [
       { name: 'id', type: 'integer', required: true, description: 'The source image\'s id field from other responses (also returned as dbid). Not post_id: for that, use GET /api/v1/images?after_id=<post_id - 1>&sort=id&limit=1.' },
@@ -180,7 +181,12 @@ export const endpoints: Endpoint[] = [
       { code: 400, meaning: 'INVALID_ID: id is not a number' },
       { code: 404, meaning: 'NOT_FOUND: no image with that id' },
     ],
-    notes: ['Only returns images with the same rating as the source image.', 'Results are ranked by shared_tags DESC, then upvotes DESC.', 'Deleted and unlisted images are automatically excluded.'],
+    notes: [
+      'Only returns images with the same rating as the source image.',
+      'Results are ranked by shared_tags DESC, then upvotes DESC.',
+      'Deleted and unlisted images are automatically excluded.',
+      'Results are cached for an hour per image and limit.',
+    ],
   },
   {
     id: 'random', method: 'GET', path: '/api/v1/random', title: 'Random Images',
@@ -333,6 +339,7 @@ Response headers:
   {
     id: 'get-user', method: 'GET', path: '/api/v1/users/:identifier', title: 'Get User Profile',
     description: 'Fetch a user\'s public profile and statistics by ID or username.',
+    longDescription: 'stats cover the user\'s public posts (not deleted or unlisted) and are refreshed every 10 minutes.',
     auth: true, permission: 'users:read',
     params: [
       { name: 'identifier', type: 'string', required: true, description: 'User ID or username (case-insensitive).' },
@@ -543,6 +550,7 @@ Response headers:
     ],
     notes: [
       'requested counts every entry you sent, including invalid ones.',
+      'Deleted posts are skipped, and so are unlisted posts unless the key belongs to their uploader.',
       'user is null for posts without an uploader account.',
     ],
     curlExample: `curl -X POST "https://serika.art/api/v1/batch/images" \\
@@ -593,6 +601,7 @@ Response headers:
       'data only has the sections type asks for; an unknown type returns an empty data object.',
       'Image tags here are plain names, at most 5 per image.',
       'ratings only filters images.',
+      'Identical searches are cached for two minutes.',
     ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/search?q=landscape&type=all&limit=10"`,
@@ -638,14 +647,15 @@ Response headers:
       'Periods are rolling windows ending now, not calendar days, weeks or months.',
       'Unknown period values are treated as day.',
       'Image tags are plain names, at most 5 per post.',
+      'Rankings are cached for a minute.',
     ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/trending?period=week&limit=20"`,
   },
   {
     id: 'get-tag', method: 'GET', path: '/api/v1/tags/:name', title: 'Get Tag',
-    description: 'Fetch one tag with its live post count and a few sample images.',
-    longDescription: 'Looks the tag up by exact name, lowercased and trimmed (use underscores, e.g. long_hair). count is the number of public posts with the tag, counted at request time. sample_images holds up to 5 of the most-upvoted safe-rated public posts with the tag.',
+    description: 'Fetch one tag with its post count and a few sample images.',
+    longDescription: 'Looks the tag up by exact name, lowercased and trimmed (use underscores, e.g. long_hair). count is the tag\'s post counter, the same number GET /api/v1/tags returns. sample_images holds up to 5 of the most-upvoted safe-rated public posts with the tag, refreshed every 30 minutes.',
     auth: true, permission: 'tags:read',
     params: [
       { name: 'name', type: 'string', required: true, description: 'Tag name, URL-encoded. Case-insensitive; spaces are not converted to underscores.' },
@@ -669,7 +679,6 @@ Response headers:
     ],
     notes: [
       'sample_images[].id is the image id (dbid), not post_id.',
-      'count here can differ from the count in GET /api/v1/tags, which is a stored counter.',
     ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/tags/landscape"`,

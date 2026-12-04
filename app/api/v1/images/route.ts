@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { createHash } from 'crypto';
 import { query as dbQuery } from '@/lib/db';
 import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
+import { swr } from '@/lib/apiCache';
 import { publicImageFilter, ratingFilter } from '@/lib/contentFilters';
 import {
   SqlParams, TagRef, resolveTags, hasAllTagsSql, textSearchSql,
@@ -172,14 +173,37 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Text search can't use an index for the count (it would read every post,
+    // 15 s+), so its total is an estimate: the posts carrying the matching tags
+    const countPromise = search
+      ? Promise.all([
+          dbQuery(
+            `SELECT COALESCE(SUM(count), 0) AS n FROM (
+               SELECT count FROM tags WHERE name ILIKE $1 ORDER BY count DESC LIMIT 50
+             ) t`,
+            [`%${search}%`]
+          ),
+          approximateImageCount(),
+        ]).then(([r, all]) => ({ total: Math.min(all, Number(r.rows[0].n)), estimated: true }))
+      : cachedCount(
+          `count:v1images:${createHash('sha1').update(where + JSON.stringify(queryParams)).digest('hex')}`,
+          `SELECT COUNT(*) as count FROM images i WHERE ${where}`,
+          queryParams,
+          { estimate }
+        );
+
+    const pageSql = `SELECT ${V1_COLUMNS}, u.username as u_username
+             FROM images i
+             LEFT JOIN users u ON u.id = i.user_id
+             WHERE ${pageWhere}
+             ORDER BY ${sortClause}
+             LIMIT $${pageParams.length + 1} OFFSET $${pageParams.length + 2}`;
+    const pageValues = [...pageParams, limit, cursor !== null ? 0 : skip];
+    const fetchPage = () => dbQuery(pageSql, pageValues).then((r) => r.rows);
+
     // Get count and results in parallel
     const [{ total }, rows] = await Promise.all([
-      cachedCount(
-        `count:v1images:${createHash('sha1').update(where + JSON.stringify(queryParams)).digest('hex')}`,
-        `SELECT COUNT(*) as count FROM images i WHERE ${where}`,
-        queryParams,
-        { estimate }
-      ),
+      countPromise,
       sort === 'random'
         ? randomRows({
             select: `${V1_COLUMNS}, u.username as u_username`,
@@ -188,15 +212,15 @@ export async function GET(request: NextRequest) {
             params: queryParams,
             limit,
           })
-        : dbQuery(
-            `SELECT ${V1_COLUMNS}, u.username as u_username
-             FROM images i
-             LEFT JOIN users u ON u.id = i.user_id
-             WHERE ${pageWhere}
-             ORDER BY ${sortClause}
-             LIMIT $${pageParams.length + 1} OFFSET $${pageParams.length + 2}`,
-            [...pageParams, limit, cursor !== null ? 0 : skip]
-          ).then((r) => r.rows),
+        : search
+          ? // Text search pages cost up to a second or two; identical ones share
+            // the result for a minute (dates stay ISO strings in the cache)
+            swr(
+              `api:v1:images:q:${createHash('sha1').update(pageSql + JSON.stringify(pageValues)).digest('hex')}`,
+              60,
+              fetchPage
+            )
+          : fetchPage(),
     ]);
     const imagesResult = { rows };
 

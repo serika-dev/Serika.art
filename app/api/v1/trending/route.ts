@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { query } from '@/lib/db';
 import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
 import { isRating, publicImageFilter, ratingFilter } from '@/lib/contentFilters';
+import { swr } from '@/lib/apiCache';
 
 // GET /api/v1/trending - Get trending images and tags
 export async function GET(request: NextRequest) {
@@ -13,10 +14,14 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const period = searchParams.get('period') || 'day'; // day, week, month
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20')));
+    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20') || 20));
     const ratingsParam = searchParams.get('ratings') || 'safe';
     const ratings = ratingsParam.split(',').filter(isRating);
 
+    // Rankings move slowly; every caller with the same filters shares one
+    // answer for a minute instead of re-ranking the period each time
+    const cacheKey = `api:v1:trending:${period}:${limit}:${[...ratings].sort().join(',')}`;
+    const data = await swr(cacheKey, 60, async () => {
     // Calculate date range
     const now = new Date();
     let startDate: Date;
@@ -44,7 +49,8 @@ export async function GET(request: NextRequest) {
 
     // Get trending images (high engagement in the period)
     const trendingResult = await query(
-      `SELECT i.*,
+      `SELECT i.id, i.sequential_id, i.url, i.thumbnail_url, i.width, i.height, i.rating,
+              i.is_ai_generated, i.upvotes, i.favorites, i.views, i.created_at,
               ((i.upvotes * 3) + (i.favorites * 5) + (i.views * 0.1)) as trend_score
        FROM images i
        WHERE ${whereClauses.join(' AND ')}
@@ -56,11 +62,7 @@ export async function GET(request: NextRequest) {
     const trendingImages = trendingResult.rows;
 
     if (trendingImages.length === 0) {
-      return apiResponse({
-        period,
-        images: [],
-        tags: [],
-      });
+      return { period, images: [], tags: [] };
     }
 
     // Get all tag IDs from trending images
@@ -125,11 +127,10 @@ export async function GET(request: NextRequest) {
       uploaded_at: img.created_at,
     }));
 
-    return apiResponse({
-      period,
-      images: formattedImages,
-      tags: trendingTags,
+    return { period, images: formattedImages, tags: trendingTags };
     });
+
+    return apiResponse(data);
   } catch (error) {
     console.error('API Error:', error);
     return apiError('Internal server error', 500, 'INTERNAL_ERROR');
