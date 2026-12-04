@@ -104,3 +104,17 @@ export function socialDisplayText(platform: SocialPlatform, url: string): string
   } catch {}
   return platform.label;
 }
+
+/** Platforms grouped for the link editor (every platform appears once). */
+export const SOCIAL_GROUPS: { label: string; keys: string[] }[] = [
+  { label: 'Social', keys: ['twitter', 'bluesky', 'instagram', 'tiktok', 'facebook', 'threads', 'misskey', 'mastodon', 'tumblr', 'weibo', 'discord'] },
+  { label: 'Art & portfolio', keys: ['pixiv', 'deviantart', 'artstation', 'newgrounds', 'poipiku', 'webtoon'] },
+  { label: 'Support & commissions', keys: ['fanbox', 'fantia', 'patreon', 'kofi', 'buymeacoffee', 'subscribestar', 'skeb', 'vgen'] },
+  { label: 'Shops', keys: ['booth', 'gumroad', 'itchio', 'dlsite', 'cien', 'line'] },
+  { label: 'Video & streaming', keys: ['youtube', 'niconico', 'twitch', 'bilibili'] },
+  { label: 'Link pages & sites', keys: ['linktree', 'litlink', 'carrd', 'naver', 'blog', 'website'] },
+];
+
+export function platformByKey(key: string): SocialPlatform | undefined {
+  return BY_KEY.get(key);
+}

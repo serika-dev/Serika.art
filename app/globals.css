@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Class names that live in lib/ (e.g. the artist link platform colours) */
+@source "../lib";
 
 @theme {
   --color-border: hsl(var(--border));

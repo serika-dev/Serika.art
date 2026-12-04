@@ -83,7 +83,7 @@ async function directoryStats() {
  * Cached per filter for 10 minutes.
  */
 async function artistPage(o: { status: Status; sort: Sort; q: string; letter: string; page: number }) {
-  const key = `artists:directory:v11:${coverSeed()}:${o.status}:${o.sort}:${o.letter}:${o.page}:${o.q}`;
+  const key = `artists:directory:v12:${coverSeed()}:${o.status}:${o.sort}:${o.letter}:${o.page}:${o.q}`;
   return swrCached(key, { freshSeconds: 600, maxAgeSeconds: 86400 }, async () => {
     const where = [`t.type = 'artist'`, `t.count > 0`];
     const values: unknown[] = [];

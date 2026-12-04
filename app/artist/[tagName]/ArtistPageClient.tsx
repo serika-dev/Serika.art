@@ -5,7 +5,8 @@ import type { ArtistProfile } from '@/lib/artistProfile';
 import { useAuth } from '@/lib/AuthContext';
 import Link from 'next/link';
 import PreviewLink from '@/components/PreviewLink';
-import { SOCIAL_PLATFORMS, orderedSocials, platformFor, platformForUrl, socialDisplayText } from '@/lib/artistSocials';
+import { orderedSocials, platformFor, platformForUrl, socialDisplayText } from '@/lib/artistSocials';
+import SocialLinksEditor from '@/components/SocialLinksEditor';
 import NsfwBlur from '@/components/NsfwBlur';
 import NextImage from 'next/image';
 import { 
@@ -514,8 +515,6 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
   const [editing, setEditing] = useState(false);
   const [editBio, setEditBio] = useState(initial.artist?.bio || '');
   const [editSocials, setEditSocials] = useState<Artist['socials']>((initial.artist?.socials as Artist['socials']) || {});
-  // Link fields picked from "Add a link" that are still empty
-  const [shownSocialInputs, setShownSocialInputs] = useState<string[]>([]);
   const [editAvatarUrl, setEditAvatarUrl] = useState(initial.artist?.avatarUrl || '');
   const [editBannerUrl, setEditBannerUrl] = useState(initial.artist?.bannerUrl || '');
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -1600,27 +1599,7 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
                   <CardHeader className="pb-3"><CardTitle className="text-base">Links</CardTitle></CardHeader>
                   <CardContent className="space-y-2">
                     {editing ? (
-                      <div className="space-y-3">
-                        {SOCIAL_PLATFORMS.filter((p) => editSocials[p.key] !== undefined || shownSocialInputs.includes(p.key)).map((p) => (
-                          <div key={p.key}>
-                            <Label className="text-xs text-muted-foreground flex items-center gap-1.5"><p.icon className="w-3 h-3" />{p.label}</Label>
-                            <Input placeholder={p.placeholder} className="h-8 text-sm mt-1"
-                              value={editSocials[p.key] || ''}
-                              onChange={(e) => setEditSocials(prev => ({ ...prev, [p.key]: e.target.value }))} />
-                          </div>
-                        ))}
-                        <select
-                          aria-label="Add a link"
-                          className="h-8 w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm text-muted-foreground"
-                          value=""
-                          onChange={(e) => { const k = e.target.value; if (k) setShownSocialInputs((prev) => [...prev, k]); }}
-                        >
-                          <option value="">+ Add a link…</option>
-                          {SOCIAL_PLATFORMS.filter((p) => editSocials[p.key] === undefined && !shownSocialInputs.includes(p.key)).map((p) => (
-                            <option key={p.key} value={p.key}>{p.label}</option>
-                          ))}
-                        </select>
-                      </div>
+                      <SocialLinksEditor value={editSocials || {}} onChange={setEditSocials} />
                     ) : (
                       <>
                         {orderedSocials(artist.socials).length > 0 ? (
