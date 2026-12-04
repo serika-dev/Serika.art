@@ -34,7 +34,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const validation = await validateApiKey(request, ['images:read']);
+    const validation = await validateApiKey(request, ['images:read'], 'similar');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

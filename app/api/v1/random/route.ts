@@ -11,7 +11,7 @@ const RANDOM_COLUMNS = `i.id, i.sequential_id, i.user_id, i.username, i.url, i.t
 // GET /api/v1/random - Get random image(s) with metadata
 export async function GET(request: NextRequest) {
   try {
-    const validation = await validateApiKey(request, ['random:read']);
+    const validation = await validateApiKey(request, ['random:read'], 'random');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

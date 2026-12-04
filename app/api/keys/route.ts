@@ -8,6 +8,8 @@ import {
   DEFAULT_PERMISSIONS,
   ApiPermission,
 } from '@/lib/apiAuth';
+import { getApiTier, TIER_LIMITS, TIER_LABELS, BUCKETS, usage } from '@/lib/apiRateLimits';
+import { API_TERMS_VERSION } from '@/lib/apiTerms';
 
 // GET - List user's API keys
 export async function GET(request: NextRequest) {
@@ -22,12 +24,16 @@ export async function GET(request: NextRequest) {
 
     const result = await query(
       `SELECT id, user_id, username, name, permissions, rate_limit, usage_count,
-              last_used_at, expires_at, is_active, created_at, updated_at
+              last_used_at, expires_at, is_active, created_at, updated_at, terms_accepted_at
        FROM api_keys
        WHERE user_id = $1
        ORDER BY created_at DESC`,
       [user.id]
     );
+
+    // Limits belong to the account and follow its rank / Serika+ plan
+    const tier = await getApiTier(user.id);
+    const current = await usage(user.id, tier);
 
     const keys = result.rows.map(k => ({
       _id: String(k.id),
@@ -36,8 +42,9 @@ export async function GET(request: NextRequest) {
       username: k.username,
       name: k.name,
       permissions: k.permissions,
-      rateLimit: k.rate_limit,
+      rateLimit: TIER_LIMITS[tier],
       usageCount: k.usage_count,
+      termsAcceptedAt: k.terms_accepted_at,
       lastUsedAt: k.last_used_at,
       expiresAt: k.expires_at,
       isActive: k.is_active,
@@ -48,6 +55,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       keys,
+      account: {
+        tier,
+        tierLabel: TIER_LABELS[tier],
+        limit: TIER_LIMITS[tier],
+        tiers: Object.entries(TIER_LIMITS).map(([t, limit]) => ({ tier: t, label: TIER_LABELS[t as keyof typeof TIER_LABELS], limit })),
+        buckets: Object.entries(BUCKETS).map(([id, b]) => ({ id, label: b.label, limit: b.limits[tier] })),
+        usage: current,
+        termsVersion: API_TERMS_VERSION,
+        canUpload: ['moderator', 'admin', 'owner'].includes(tier),
+        canDelete: ['admin', 'owner'].includes(tier),
+      },
     });
   } catch (error: any) {
     console.error('Error listing API keys:', error);
@@ -69,13 +87,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400 });
+    }
     const {
       name = 'API Key',
       permissions = DEFAULT_PERMISSIONS,
-      rateLimit = 60,
       expiresIn, // in days
-    } = body;
+      acceptTerms,
+    } = body as { name?: string; permissions?: string[]; expiresIn?: number; acceptTerms?: boolean };
+
+    // Every key is made by someone who has agreed to the current API terms
+    if (acceptTerms !== true) {
+      return NextResponse.json(
+        { success: false, error: 'You need to agree to the API terms to create a key', code: 'TERMS_REQUIRED' },
+        { status: 400 }
+      );
+    }
 
     // Validate name
     if (!name || typeof name !== 'string' || name.length > 100) {
@@ -86,13 +117,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate permissions
+    if (!Array.isArray(permissions)) {
+      return NextResponse.json({ success: false, error: 'Invalid permissions' }, { status: 400 });
+    }
     const validPermissions = permissions.filter((p: string) =>
       ALL_PERMISSIONS.includes(p as ApiPermission)
     );
 
     // Get user details
     const userRank = user.rank || 'user';
-    const isPremium = false; // Add premium logic if there is any
 
     // Only moderators+ can get upload permission via API
     if (validPermissions.includes('upload') && !['moderator', 'admin', 'owner'].includes(userRank)) {
@@ -136,16 +169,17 @@ export async function POST(request: NextRequest) {
       expiresAt.setDate(expiresAt.getDate() + expiresIn);
     }
 
-    // Validate rate limit (min 10, max based on rank/premium)
-    const maxRateLimit = userRank === 'owner' ? 10000 : userRank === 'admin' ? 1000 : (userRank === 'moderator' || isPremium) ? 120 : 60;
-    const finalRateLimit = Math.min(Math.max(10, rateLimit), maxRateLimit);
+    // Requests per minute come from the account's tier at request time; the
+    // column only records what it was when the key was made
+    const tier = await getApiTier(user.id);
 
     const keyResult = await query(
       `INSERT INTO api_keys (user_id, username, name, key_hash, permissions, rate_limit,
-                            usage_count, expires_at, is_active, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, $7, TRUE, NOW(), NOW())
+                            usage_count, expires_at, is_active, created_at, updated_at,
+                            terms_accepted_at, terms_version)
+       VALUES ($1, $2, $3, $4, $5, $6, 0, $7, TRUE, NOW(), NOW(), NOW(), $8)
        RETURNING *`,
-      [user.id, user.username, name, keyHash, validPermissions, finalRateLimit, expiresAt]
+      [user.id, user.username, name, keyHash, validPermissions, TIER_LIMITS[tier], expiresAt, API_TERMS_VERSION]
     );
 
     const keyDoc = keyResult.rows[0];
@@ -158,7 +192,7 @@ export async function POST(request: NextRequest) {
         name: keyDoc.name,
         apiKey, // Only returned once at creation!
         permissions: keyDoc.permissions,
-        rateLimit: keyDoc.rate_limit,
+        rateLimit: TIER_LIMITS[tier],
         expiresAt: keyDoc.expires_at,
         createdAt: keyDoc.created_at,
       },

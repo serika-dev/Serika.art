@@ -9,6 +9,12 @@ export async function GET() {
     documentation: 'https://serika.art/api-docs',
     terms: 'https://serika.art/api-terms',
     endpoints: {
+      posts: {
+        get: 'GET /api/v1/posts/:post_id',
+        comments: 'GET /api/v1/posts/:post_id/comments',
+        favorite: 'POST|DELETE /api/v1/posts/:post_id/favorite',
+        vote: 'POST /api/v1/posts/:post_id/vote',
+      },
       images: {
         list: 'GET /api/v1/images',
         get: 'GET /api/v1/images/:id',
@@ -18,6 +24,7 @@ export async function GET() {
         batch: 'POST /api/v1/batch/images',
       },
       search: { query: 'GET /api/v1/search' },
+      comments: { recent: 'GET /api/v1/comments' },
       trending: { get: 'GET /api/v1/trending' },
       random: {
         metadata: 'GET /api/v1/random',
@@ -26,10 +33,22 @@ export async function GET() {
       tags: {
         list: 'GET /api/v1/tags',
         get: 'GET /api/v1/tags/:name',
+        autocomplete: 'GET /api/v1/tags/autocomplete',
+        related: 'GET /api/v1/tags/:name/related',
+      },
+      artists: {
+        list: 'GET /api/v1/artists',
+        get: 'GET /api/v1/artists/:name',
       },
       users: {
         list: 'GET /api/v1/users',
         get: 'GET /api/v1/users/:id_or_username',
+        uploads: 'GET /api/v1/users/:id_or_username/uploads',
+      },
+      account: {
+        me: 'GET /api/v1/me',
+        favorites: 'GET /api/v1/me/favorites',
+        rate_limit: 'GET /api/v1/rate_limit',
       },
       upload: { create: 'POST /api/v1/upload' },
       autotag: { predict: 'POST /api/v1/autotag' },
@@ -40,13 +59,14 @@ export async function GET() {
       key_format: 'sk_serika_*',
       manage_keys: 'https://serika.art/api-keys',
     },
-    // Each key's limit is set when it is created (default 60), up to its owner's rank cap
+    // Per account (shared by all its keys), following its rank or Serika+ plan; expensive
+    // endpoints also have their own bucket. GET /api/v1/rate_limit shows live usage.
     rate_limits: {
-      default: '60 requests/minute',
-      user_max: '60 requests/minute',
-      moderator_max: '120 requests/minute',
-      admin_max: '1000 requests/minute',
-      owner_max: '10000 requests/minute',
+      member: '60 requests/minute',
+      serika_plus: '120 requests/minute',
+      moderator: '180 requests/minute',
+      admin: '1000 requests/minute',
+      owner: '10000 requests/minute',
     },
   });
 }

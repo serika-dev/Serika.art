@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { API_TERMS_UPDATED } from '@/lib/apiTerms';
 import { Ban, Bot, Copy, Gauge, KeyRound, UserX, EyeOff } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://serika.art/api-terms' },
 };
 
-const UPDATED = '4 December 2026';
+const UPDATED = API_TERMS_UPDATED;
 
 const SECTIONS = [
   { id: 'ai-training', label: 'AI and machine learning' },
@@ -73,7 +74,7 @@ export default function ApiTermsPage() {
           <p className="mt-1 text-sm leading-relaxed text-rose-100/80">
             Nothing you get from the Serika.art API may be used to train, fine-tune or improve an AI or machine
             learning model, or to build a dataset for one. This applies to images, thumbnails, tags, descriptions and
-            every other field. Breaking this rule ends your access.
+            every other field. Training on Serika content was already against the Serika terms of service; these terms make the rule explicit and broader. Breaking it ends your access.
           </p>
         </div>
       </div>

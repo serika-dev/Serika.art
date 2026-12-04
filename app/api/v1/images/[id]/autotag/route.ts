@@ -18,7 +18,7 @@ export async function POST(
     const body = await request.json().catch(() => ({}));
     const apply = request.nextUrl.searchParams.get('apply') === 'true' || body?.apply === true;
 
-    const validation = await validateApiKey(request, apply ? ['images:write'] : ['images:read']);
+    const validation = await validateApiKey(request, apply ? ['images:write'] : ['images:read'], 'autotag');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
-import { castVote } from '@/lib/votes';
+import { voteOnImage } from '@/lib/postActions';
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,43 +37,12 @@ export async function POST(request: NextRequest) {
 
     const imageDbId = imgResult.rows[0].id;
 
-    const { previous, current } = await castVote(user.id, imageDbId, type);
-
-    // Keep the denormalized counters on images in step with the change.
-    if (previous !== current) {
-      if (previous && current) {
-        const decCol = previous === 'upvote' ? 'upvotes' : 'downvotes';
-        const incCol = current === 'upvote' ? 'upvotes' : 'downvotes';
-        await query(
-          `UPDATE images SET ${decCol} = GREATEST(${decCol} - 1, 0), ${incCol} = ${incCol} + 1 WHERE id = $1`,
-          [imageDbId]
-        );
-      } else if (previous) {
-        const col = previous === 'upvote' ? 'upvotes' : 'downvotes';
-        await query(
-          `UPDATE images SET ${col} = GREATEST(${col} - 1, 0) WHERE id = $1`,
-          [imageDbId]
-        );
-      } else if (current) {
-        const col = current === 'upvote' ? 'upvotes' : 'downvotes';
-        await query(
-          `UPDATE images SET ${col} = ${col} + 1 WHERE id = $1`,
-          [imageDbId]
-        );
-      }
-    }
-    const userVote = current;
-
-    // Get updated counts
-    const updated = await query(
-      `SELECT upvotes, downvotes FROM images WHERE id = $1`,
-      [imageDbId]
-    );
+    const { userVote, upvotes, downvotes } = await voteOnImage(user.id, imageDbId, type);
 
     return NextResponse.json({
       success: true,
-      upvotes: updated.rows[0]?.upvotes || 0,
-      downvotes: updated.rows[0]?.downvotes || 0,
+      upvotes,
+      downvotes,
       userVote,
     });
   } catch (error: any) {

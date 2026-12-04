@@ -206,12 +206,17 @@ serika.art/
 The public API lives under `https://serika.art/api/v1`. Full reference, with request and response examples: [serika.art/api-docs](https://serika.art/api-docs).
 
 - **Auth:** create a key at [serika.art/api-keys](https://serika.art/api-keys) and send `Authorization: Bearer sk_serika_…` (or `X-API-Key`).
-- **Rate limits:** 60 requests a minute per key by default, raisable up to your rank's cap (moderator 120, admin 1,000).
+- **Rate limits:** per account, shared by all its keys: 60 requests a minute for members, 120 with Serika+, 180 for moderators. Expensive endpoints (search, uploads, autotagger, …) also have their own smaller limits; `GET /api/v1/rate_limit` shows live usage.
 - **Terms:** using the API means agreeing to the [API terms](https://serika.art/api-terms). Nothing from the API may be used to train AI.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/images` | List and filter images; `cursor`, `after_id` and `sort=id` for walking the archive |
+| `GET` | `/api/v1/images` | List and filter images; `cursor`, `page=b<post_id>`, `before_id`/`after_id` and `created_before`/`created_after` for walking the archive |
+| `GET` | `/api/v1/posts/:post_id` | One post by the number in its URL |
+| `GET` | `/api/v1/posts/:post_id/comments` | A post's comments |
+| `POST`/`DELETE` | `/api/v1/posts/:post_id/favorite` | Favorite or unfavorite a post |
+| `POST` | `/api/v1/posts/:post_id/vote` | Upvote, downvote or clear a vote |
+| `GET` | `/api/v1/comments` | Latest comments site-wide |
 | `GET` | `/api/v1/images/:id` | One image by its id (dbid) |
 | `POST` | `/api/v1/batch/images` | Up to 100 images by id |
 | `GET` | `/api/v1/images/:id/similar` | Images sharing the most tags |
@@ -222,7 +227,10 @@ The public API lives under `https://serika.art/api/v1`. Full reference, with req
 | `POST` | `/api/v1/autotag` | Predict tags and a rating for an image |
 | `POST` | `/api/v1/images/:id/autotag` | Predict (and optionally add) tags for a post |
 | `GET` | `/api/v1/tags`, `/api/v1/tags/:name` | List tags, or one tag with samples |
-| `GET` | `/api/v1/users`, `/api/v1/users/:id` | User directory and profiles |
+| `GET` | `/api/v1/tags/autocomplete`, `/api/v1/tags/:name/related` | Tag suggestions and co-occurring tags |
+| `GET` | `/api/v1/artists`, `/api/v1/artists/:name` | Artist profiles |
+| `GET` | `/api/v1/users`, `/api/v1/users/:id`, `/api/v1/users/:id/uploads` | User directory, profiles and uploads |
+| `GET` | `/api/v1/me`, `/api/v1/me/favorites`, `/api/v1/rate_limit` | Your account, favorites and live rate limits |
 | `GET` | `/api/v1/random` | Random image metadata |
 | `GET` | `/api/v1/random/:w/:h/image.png` | A random image file, no key needed |
 | `GET` | `/api/v1/stats` | Site totals, no key needed |

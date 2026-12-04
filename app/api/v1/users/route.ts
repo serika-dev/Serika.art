@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listDirectory, isDirectorySort } from '@/lib/userDirectory';
 import { publicCacheHeaders } from '@/lib/cacheHeaders';
+import { consumePublic } from '@/lib/apiRateLimits';
+import { apiError } from '@/lib/apiAuth';
 
 // GET /api/v1/users – public user directory.
 // ?contributors=true limits it to people with at least one public upload.
 export async function GET(request: NextRequest) {
   try {
+    const wait = await consumePublic(request, 'public-read');
+    if (wait !== null) return apiError(`Rate limit exceeded (120/min). Try again in ${wait} seconds`, 429, 'RATE_LIMITED');
+
     const searchParams = request.nextUrl.searchParams;
     const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
     const limit = Math.min(Math.max(1, parseInt(searchParams.get('limit') || '50') || 50), 100);

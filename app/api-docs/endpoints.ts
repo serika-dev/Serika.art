@@ -14,13 +14,15 @@ export const endpoints: Endpoint[] = [
     longDescription: 'Returns public, non-deleted, non-unlisted images. Supports multi-tag intersection filtering (all specified tags must match), rating filters, AI content filtering, dimension constraints, post id ranges and text search across tags, descriptions and usernames. Results include tags and engagement stats. To walk the whole archive, follow next_cursor instead of raising page.',
     auth: true, permission: 'images:read',
     params: [
-      { name: 'page', type: 'integer', default: '1', description: 'Page number for pagination.' },
+      { name: 'page', type: 'integer | string', default: '1', description: 'Page number, or Danbooru style b<post_id> / a<post_id>: page=b100000 lists the posts just below post 100000 (highest first), page=a100000 the ones just above it (lowest first). Follow next_cursor from there.' },
       { name: 'limit', type: 'integer', default: '20', description: 'Results per page. Min: 1, Max: 100.' },
       { name: 'tags', type: 'string', description: 'Comma-separated tag names. Only images matching ALL tags are returned (intersection).' },
       { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings: safe, sensitive, questionable, explicit. Sensitive is suggestive but not explicit.' },
       { name: 'sort', type: 'string', default: 'newest', description: 'Sort order: newest, oldest, id (post_id ascending), id_desc, popular, favorites, views, random.' },
       { name: 'after_id', type: 'integer', description: 'Only posts with a post_id greater than this. With sort=id, starts the listing at that point in the archive.' },
       { name: 'before_id', type: 'integer', description: 'Only posts with a post_id less than this.' },
+      { name: 'created_after', type: 'date', description: 'Only posts uploaded on or after this date (2026-01-31, UTC) or ISO timestamp.' },
+      { name: 'created_before', type: 'date', description: 'Only posts uploaded on or before this date (the whole day counts) or up to this ISO timestamp.' },
       { name: 'cursor', type: 'integer', description: 'With sort=newest, oldest, id or id_desc: the next_cursor from the previous response. Returns the page after it and ignores page. Use this to walk the whole listing; it stays fast where deep page numbers get slow.' },
       { name: 'ai', type: 'boolean', description: 'Set to true to only return AI-generated images.' },
       { name: 'q', type: 'string', description: 'Case-insensitive substring search: matches descriptions, uploader usernames, and posts with any of the 50 most-used tags whose names contain q.' },
@@ -62,6 +64,7 @@ export const endpoints: Endpoint[] = [
     errorCodes: [
       { code: 400, meaning: 'INVALID_CURSOR: cursor is not a post_id, or sort is not newest, oldest, id or id_desc' },
       { code: 400, meaning: 'INVALID_ID: after_id or before_id is not a post_id' },
+      { code: 400, meaning: 'INVALID_DATE: created_after or created_before is not a date' },
       { code: 404, meaning: 'TAG_NOT_FOUND: some of the tags exist and some don\'t (if none exist you get an empty list)' },
     ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
@@ -69,6 +72,7 @@ export const endpoints: Endpoint[] = [
     notes: [
       'To go through posts from oldest to newest, request sort=oldest&limit=100, then pass each response\'s meta.pagination.next_cursor as cursor until it is null.',
       'To start from a known post, use sort=id&after_id=<post_id> and keep following next_cursor. Post ids only go up, so this is the most stable order for syncing.',
+      'To jump to old posts without paging, use page=b<post_id> (e.g. page=b100000), or filter by upload date with created_before / created_after.',
       'Tag filtering uses intersection — all specified tags must be present on the image.',
       'sort=random returns a fresh random sample on every request, so page has no effect.',
       'For broad listings (no user_id or size filters) and for every q search, total and pages are estimates.',
@@ -682,6 +686,350 @@ Response headers:
     ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/tags/landscape"`,
+  },
+  {
+    id: 'get-post', method: 'GET', path: '/api/v1/posts/:post_id', title: 'Get Post',
+    description: 'Fetch a post by the number in its URL (serika.art/image/<post_id>).',
+    longDescription: 'Same response as GET /api/v1/images/:id, but keyed by post_id, so you never need the internal id. Deleted posts return 404, and so do unlisted posts unless the key belongs to their uploader. Each request counts a view.',
+    auth: true, permission: 'images:read',
+    params: [{ name: 'post_id', type: 'integer', required: true, description: 'The post number from the site URL.' }],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "id": "6172269",
+    "dbid": "6172269",
+    "post_id": 3086270,
+    "url": "https://cdn.serika.art/uploads/image.jpg",
+    "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+    "width": 1920, "height": 1080,
+    "rating": "safe",
+    "is_ai_generated": false,
+    "source": "https://www.pixiv.net/artworks/123",
+    "tags": [{ "name": "landscape", "type": "general" }],
+    "stats": { "upvotes": 42, "downvotes": 2, "favorites": 15, "views": 1337, "score": 40, "comments": 5 },
+    "user": { "id": "abc123", "username": "artist" },
+    "created_at": "2026-01-15T12:00:00.000Z",
+    "updated_at": "2026-01-16T08:30:00.000Z"
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: post_id is not a positive number' },
+      { code: 404, meaning: 'NOT_FOUND: no visible post with that post_id' },
+    ],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/posts/3086270"`,
+  },
+  {
+    id: 'post-comments', method: 'GET', path: '/api/v1/posts/:post_id/comments', title: 'Post Comments',
+    description: "A post's comments, oldest or newest first.",
+    longDescription: 'Cursor-paged by comment id: pass the previous response\'s next_cursor as cursor. parent_id is set on replies. as_artist is the artist tag name when the comment was posted as a verified artist, otherwise false.',
+    auth: true, permission: 'comments:read',
+    params: [
+      { name: 'post_id', type: 'integer', required: true, description: 'The post number from the site URL.' },
+      { name: 'order', type: 'string', default: 'oldest', description: 'oldest or newest.' },
+      { name: 'limit', type: 'integer', default: '50', description: 'Comments per page. Min: 1, Max: 100.' },
+      { name: 'cursor', type: 'integer', description: 'next_cursor from the previous page.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": [
+    {
+      "id": 812,
+      "post_id": 3086270,
+      "parent_id": null,
+      "body": "The lighting on this is unreal",
+      "user": { "id": "abc123", "username": "artist", "avatar_url": null, "rank": "user" },
+      "as_artist": false,
+      "created_at": "2026-11-02T18:04:11.000Z",
+      "updated_at": "2026-11-02T18:04:11.000Z"
+    }
+  ],
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "pagination": { "limit": 50, "order": "oldest", "next_cursor": null } }
+}`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: post_id is not a positive number' },
+      { code: 404, meaning: 'NOT_FOUND: no visible post with that post_id' },
+    ],
+    notes: ['Counts against the comments rate limit.'],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/posts/3086270/comments?order=newest&limit=20"`,
+  },
+  {
+    id: 'favorite-post', method: 'POST', path: '/api/v1/posts/:post_id/favorite', title: 'Favorite a Post',
+    description: 'Add the post to the key owner\'s favorites. Send DELETE to the same path to remove it.',
+    longDescription: 'Both are idempotent: favoriting twice keeps one favorite, and removing one that isn\'t there changes nothing. The post\'s favorites counter only moves when something actually changes. Returns the new total.',
+    auth: true, permission: 'favorites:write',
+    params: [{ name: 'post_id', type: 'integer', required: true, description: 'The post number from the site URL.' }],
+    responseExample: `{
+  "success": true,
+  "data": { "post_id": 3086270, "favorited": true, "favorites": 16 },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: post_id is not a positive number' },
+      { code: 404, meaning: 'NOT_FOUND: no visible post with that post_id' },
+    ],
+    notes: ['DELETE /api/v1/posts/:post_id/favorite removes it and returns "favorited": false.', 'Counts against the votes, favorites and edits rate limit.'],
+    curlExample: `curl -X POST -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/posts/3086270/favorite"`,
+  },
+  {
+    id: 'vote-post', method: 'POST', path: '/api/v1/posts/:post_id/vote', title: 'Vote on a Post',
+    description: 'Upvote, downvote, or clear the key owner\'s vote.',
+    longDescription: 'Send {"score": 1} to upvote, -1 to downvote and 0 to remove your vote. Sending the score you already have changes nothing (unlike the site\'s buttons, it never toggles). Returns your vote and the post\'s new totals.',
+    auth: true, permission: 'votes:write',
+    params: [{ name: 'post_id', type: 'integer', required: true, description: 'The post number from the site URL.' }],
+    body: [{ name: 'score', type: 'integer', required: true, description: '1, -1 or 0.' }],
+    responseExample: `{
+  "success": true,
+  "data": { "post_id": 3086270, "score": 1, "upvotes": 43, "downvotes": 2 },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: post_id is not a positive number' },
+      { code: 400, meaning: 'INVALID_REQUEST: body is not JSON or score is not 1, -1 or 0' },
+      { code: 404, meaning: 'NOT_FOUND: no visible post with that post_id' },
+    ],
+    notes: ['Counts against the votes, favorites and edits rate limit.'],
+    curlExample: `curl -X POST "https://serika.art/api/v1/posts/3086270/vote" \\
+  -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"score":1}'`,
+  },
+  {
+    id: 'list-comments', method: 'GET', path: '/api/v1/comments', title: 'Recent Comments',
+    description: 'The latest comments across the site, newest first.',
+    longDescription: 'Only comments on posts you can see. Each comment carries its post_id and the post\'s thumbnail. Cursor-paged by comment id.',
+    auth: true, permission: 'comments:read',
+    params: [
+      { name: 'limit', type: 'integer', default: '20', description: 'Comments per page. Min: 1, Max: 100.' },
+      { name: 'cursor', type: 'integer', description: 'next_cursor from the previous page.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": [
+    {
+      "id": 812,
+      "post_id": 3086270,
+      "post_thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+      "parent_id": null,
+      "body": "The lighting on this is unreal",
+      "user": { "id": "abc123", "username": "artist", "avatar_url": null, "rank": "user" },
+      "as_artist": false,
+      "created_at": "2026-11-02T18:04:11.000Z",
+      "updated_at": "2026-11-02T18:04:11.000Z"
+    }
+  ],
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "pagination": { "limit": 20, "next_cursor": 793 } }
+}`,
+    notes: ['Counts against the comments rate limit.'],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/comments?limit=20"`,
+  },
+  {
+    id: 'user-uploads', method: 'GET', path: '/api/v1/users/:identifier/uploads', title: 'User Uploads',
+    description: "Someone's public posts, newest first.",
+    longDescription: 'Look the user up by id or username. Cursor-paged: pass next_cursor (a post_id) as cursor. Stays fast at any depth, even for accounts with millions of posts.',
+    auth: true, permission: 'users:read',
+    params: [
+      { name: 'identifier', type: 'string', required: true, description: 'User id or username (case-insensitive).' },
+      { name: 'limit', type: 'integer', default: '20', description: 'Posts per page. Min: 1, Max: 100.' },
+      { name: 'cursor', type: 'integer', description: 'next_cursor from the previous page.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": [
+    {
+      "id": "6172269", "dbid": "6172269", "post_id": 3086270,
+      "url": "https://cdn.serika.art/uploads/image.jpg",
+      "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+      "width": 1920, "height": 1080, "rating": "safe", "is_ai_generated": false,
+      "tags": [{ "name": "landscape", "type": "general" }],
+      "stats": { "upvotes": 42, "downvotes": 2, "favorites": 15, "views": 1337 },
+      "created_at": "2026-01-15T12:00:00.000Z"
+    }
+  ],
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "user": { "id": "abc123", "username": "artist" }, "pagination": { "limit": 20, "next_cursor": 3086270 } }
+}`,
+    errorCodes: [{ code: 404, meaning: 'NOT_FOUND: no user with that id or username' }],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/users/artist/uploads?limit=50"`,
+  },
+  {
+    id: 'tag-autocomplete', method: 'GET', path: '/api/v1/tags/autocomplete', title: 'Tag Autocomplete',
+    description: 'Tag suggestions as someone types.',
+    longDescription: 'Tags whose names start with q come first, most used first, followed by tags that contain q. Spaces become underscores, so "hatsune m" finds hatsune_miku. Results are cached for 10 minutes.',
+    auth: true, permission: 'tags:read',
+    params: [
+      { name: 'q', type: 'string', required: true, description: 'What has been typed so far.' },
+      { name: 'limit', type: 'integer', default: '10', description: 'Suggestions to return. Min: 1, Max: 20.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": [
+    { "name": "hatsune_miku", "type": "character", "count": 98213 },
+    { "name": "hatsune_miku_(append)", "type": "character", "count": 1204 }
+  ],
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "query": "hatsune_m" }
+}`,
+    errorCodes: [{ code: 400, meaning: 'INVALID_QUERY: q is missing or too long' }],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/tags/autocomplete?q=hatsune"`,
+  },
+  {
+    id: 'related-tags', method: 'GET', path: '/api/v1/tags/:name/related', title: 'Related Tags',
+    description: 'Tags that most often appear together with a tag.',
+    longDescription: 'Measured on the tag\'s newest 1,000 public posts: together is how many of those posts also carry the related tag, frequency is that as a share (0–1) of sample_size. Cached for an hour.',
+    auth: true, permission: 'tags:read',
+    params: [
+      { name: 'name', type: 'string', required: true, description: 'Tag name, e.g. cat_ears.' },
+      { name: 'limit', type: 'integer', default: '25', description: 'Related tags to return. Min: 1, Max: 100.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "tag": { "name": "cat_ears", "type": "general", "count": 182455 },
+    "sample_size": 1000,
+    "related": [
+      { "name": "animal_ears", "type": "general", "count": 731020, "together": 998, "frequency": 0.998 },
+      { "name": "cat_girl", "type": "general", "count": 98341, "together": 612, "frequency": 0.612 }
+    ]
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [{ code: 404, meaning: 'NOT_FOUND: no tag with that name' }],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/tags/cat_ears/related?limit=10"`,
+  },
+  {
+    id: 'list-artists', method: 'GET', path: '/api/v1/artists', title: 'List Artists',
+    description: 'Artist profiles, most posts first.',
+    longDescription: 'Artists with a profile on Serika.art (claimed by the artist, or edited by the community). verified is true when the artist proved the profile is theirs.',
+    auth: true, permission: 'tags:read',
+    params: [
+      { name: 'q', type: 'string', description: 'Part of the artist name.' },
+      { name: 'verified', type: 'boolean', description: 'true = verified artists only.' },
+      { name: 'page', type: 'integer', default: '1', description: 'Page number. Max: 200.' },
+      { name: 'limit', type: 'integer', default: '50', description: 'Artists per page. Min: 1, Max: 100.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": [
+    {
+      "name": "wlop",
+      "post_count": 1532,
+      "verified": false,
+      "claimed_by": null,
+      "avatar_url": null,
+      "bio": null,
+      "socials": {},
+      "url": "https://serika.art/artist/wlop"
+    }
+  ],
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "pagination": { "page": 1, "limit": 50, "has_next": true } }
+}`,
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/artists?q=kuro&verified=true"`,
+  },
+  {
+    id: 'get-artist', method: 'GET', path: '/api/v1/artists/:name', title: 'Get Artist',
+    description: 'One artist\'s public profile.',
+    longDescription: 'What the artist page shows: post count, verification, bio, social links, avatar and banner. Works for any artist tag; tags nobody has set up return an empty profile.',
+    auth: true, permission: 'tags:read',
+    params: [{ name: 'name', type: 'string', required: true, description: 'Artist tag name (spaces or underscores).' }],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "name": "wlop",
+    "post_count": 1532,
+    "verified": false,
+    "claimed_by": null,
+    "avatar_url": null,
+    "banner_url": null,
+    "bio": null,
+    "socials": {},
+    "url": "https://serika.art/artist/wlop",
+    "posts_url": "https://serika.art/api/v1/images?tags=wlop"
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [{ code: 404, meaning: 'NOT_FOUND: no artist tag with that name' }],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/artists/wlop"`,
+  },
+  {
+    id: 'me', method: 'GET', path: '/api/v1/me', title: 'Me',
+    description: 'The key\'s owner, their rate limit, and the key itself.',
+    longDescription: 'Works with any valid key, whatever its scopes. Handy for checking a key and showing who a bot is acting as.',
+    auth: true,
+    responseExample: `{
+  "success": true,
+  "data": {
+    "user": { "id": "abc123", "username": "artist", "avatar_url": null, "rank": "user", "created_at": "2025-09-01T10:00:00.000Z" },
+    "rate_limit": { "tier": "premium", "label": "Serika+", "per_minute": 120 },
+    "key": {
+      "id": 42,
+      "name": "Discord bot",
+      "scopes": ["images:read", "tags:read", "users:read", "random:read", "comments:read", "favorites:read"],
+      "requests": 18234,
+      "last_used_at": "2026-12-04T11:58:00.000Z",
+      "expires_at": null,
+      "created_at": "2026-10-02T10:00:00.000Z"
+    }
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/me"`,
+  },
+  {
+    id: 'me-favorites', method: 'GET', path: '/api/v1/me/favorites', title: 'My Favorites',
+    description: 'The key owner\'s favorites, newest first.',
+    longDescription: 'Favorites are private on Serika.art, so you can only read your own. Cursor-paged.',
+    auth: true, permission: 'favorites:read',
+    params: [
+      { name: 'limit', type: 'integer', default: '20', description: 'Posts per page. Min: 1, Max: 100.' },
+      { name: 'cursor', type: 'integer', description: 'next_cursor from the previous page.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": [
+    {
+      "id": "6172269", "dbid": "6172269", "post_id": 3086270,
+      "url": "https://cdn.serika.art/uploads/image.jpg",
+      "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+      "width": 1920, "height": 1080, "rating": "safe", "is_ai_generated": false,
+      "tags": [{ "name": "landscape", "type": "general" }],
+      "stats": { "upvotes": 42, "downvotes": 2, "favorites": 15, "views": 1337 },
+      "created_at": "2026-01-15T12:00:00.000Z",
+      "favorited_at": "2026-11-30T21:12:00.000Z"
+    }
+  ],
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "pagination": { "limit": 20, "next_cursor": null } }
+}`,
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/me/favorites"`,
+  },
+  {
+    id: 'rate-limit-status', method: 'GET', path: '/api/v1/rate_limit', title: 'Rate Limit Status',
+    description: 'Where your account stands in every rate limit this minute.',
+    longDescription: 'Shows the account-wide limit (bucket "all") and every endpoint limit: how many requests you have used and have left, and seconds until the window resets. Calling it counts against the account-wide limit only.',
+    auth: true,
+    responseExample: `{
+  "success": true,
+  "data": {
+    "tier": "user",
+    "label": "Member",
+    "limits": [
+      { "bucket": "all", "label": "All requests", "limit": 60, "used": 23, "remaining": 37, "reset_in": 31 },
+      { "bucket": "search", "label": "Text search (q, /search)", "limit": 30, "used": 4, "remaining": 26, "reset_in": 31 }
+    ]
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/rate_limit"`,
   },
   {
     id: 'api-index', method: 'GET', path: '/api/v1', title: 'API Index',

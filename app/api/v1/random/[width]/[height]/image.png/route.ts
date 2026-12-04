@@ -3,6 +3,7 @@ import { query as dbQuery } from '@/lib/db';
 import { publicImageFilter, ratingFilter } from '@/lib/contentFilters';
 import { SqlParams, resolveTags, hasAllTagsSql, hasNoTagsSql, randomRows } from '@/lib/imageSearch';
 import sharp from 'sharp';
+import { consumePublic } from '@/lib/apiRateLimits';
 
 const RANDOM_IMAGE_CACHE_CONTROL = 'public, max-age=60, s-maxage=120, stale-while-revalidate=300';
 
@@ -12,6 +13,15 @@ export async function GET(
   { params }: { params: Promise<{ width: string; height: string }> }
 ) {
   try {
+    // No key needed, but every call resizes a full-size image: limit per IP
+    const wait = await consumePublic(request, 'public-image');
+    if (wait !== null) {
+      return new NextResponse(`Rate limit exceeded (60/min). Try again in ${wait} seconds`, {
+        status: 429,
+        headers: { 'Retry-After': String(wait) },
+      });
+    }
+
     const { width: widthStr, height: heightStr } = await params;
     
     // Parse and validate dimensions

@@ -104,7 +104,7 @@ async function searchUsers(text: string, limit: number) {
 // GET /api/v1/search - Search across images, tags, and users
 export async function GET(request: NextRequest) {
   try {
-    const validation = await validateApiKey(request, ['images:read']);
+    const validation = await validateApiKey(request, ['images:read'], 'search');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

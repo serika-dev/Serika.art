@@ -6,6 +6,7 @@ import DocsNav, { type NavGroup } from '@/components/docs/DocsNav';
 import { CodePanel } from '@/components/docs/CodePanel';
 import { codeExamples } from '@/components/docs/examples';
 import { cn } from '@/lib/utils';
+import { API_TIERS, TIER_LABELS, TIER_LIMITS, BUCKETS } from '@/lib/apiRateLimits';
 
 export const metadata: Metadata = {
   title: 'API Reference',
@@ -14,11 +15,14 @@ export const metadata: Metadata = {
 };
 
 const GROUPS: { title: string; ids: string[] }[] = [
+  { title: 'Posts', ids: ['get-post', 'post-comments', 'favorite-post', 'vote-post'] },
   { title: 'Images', ids: ['list-images', 'get-image', 'batch-images', 'similar-images', 'delete-image'] },
-  { title: 'Discover', ids: ['search', 'trending'] },
+  { title: 'Discover', ids: ['search', 'trending', 'list-comments'] },
   { title: 'Upload & tagging', ids: ['upload', 'autotag', 'image-autotag'] },
-  { title: 'Tags', ids: ['list-tags', 'get-tag'] },
-  { title: 'Users', ids: ['list-users', 'get-user'] },
+  { title: 'Tags', ids: ['list-tags', 'get-tag', 'tag-autocomplete', 'related-tags'] },
+  { title: 'Artists', ids: ['list-artists', 'get-artist'] },
+  { title: 'Users', ids: ['list-users', 'get-user', 'user-uploads'] },
+  { title: 'Account', ids: ['me', 'me-favorites', 'rate-limit-status'] },
   { title: 'Random', ids: ['random', 'random-image'] },
   { title: 'Platform', ids: ['stats', 'api-index'] },
 ];
@@ -206,14 +210,19 @@ const PERMISSIONS: [string, string][] = [
   ['images:read', 'List, search, fetch and batch-read images; trending; predict tags'],
   ['images:write', 'Add predicted tags to your posts (autotag with apply=true)'],
   ['images:delete', 'Delete images you own (admins: any image)'],
-  ['tags:read', 'List tags and read a single tag'],
-  ['users:read', 'Read user profiles'],
+  ['tags:read', 'List tags, read a tag, autocomplete, related tags'],
+  ['users:read', 'Read user profiles and uploads'],
   ['random:read', 'Random image metadata'],
+  ['comments:read', 'Read comments'],
+  ['favorites:read', 'Read favorites'],
+  ['votes:write', 'Vote on posts'],
+  ['favorites:write', 'Add and remove favorites'],
   ['upload', 'Upload images (moderators and above)'],
 ];
 
 const ERRORS: [number, string, string][] = [
   [400, 'INVALID_ID', 'An id, after_id or before_id is not a number'],
+  [400, 'INVALID_DATE', 'created_after or created_before is not a date'],
   [400, 'INVALID_CURSOR', 'cursor is not a post_id, or used with a sort other than newest, oldest, id, id_desc'],
   [400, 'INVALID_QUERY', 'Search text missing or shorter than 2 characters'],
   [400, 'INVALID_REQUEST', 'Batch body has no ids array'],
@@ -361,18 +370,42 @@ export default function ApiDocsPage() {
 
         <GuideSection id="rate-limits" icon={Gauge} title="Rate limits">
           <p>
-            Limits are per key, in fixed one-minute windows. Each key gets 60 requests a minute unless you pick more when creating it, up
-            to your rank&apos;s cap below. Going over returns <code className="rounded bg-muted px-1.5 py-0.5 font-mono">429 RATE_LIMITED</code>;
-            the error message says how many seconds to wait. The public endpoints (stats, users list, random image stream) don&apos;t count.
+            Limits belong to your account, not to a key: all your keys share them, and they follow your rank or Serika+ plan
+            automatically. Every request counts against your account&apos;s per-minute limit, and expensive endpoints also count against a
+            smaller limit of their own, like on Danbooru. Windows are fixed minutes.
           </p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[['User', '60'], ['Moderator', '120'], ['Admin', '1,000'], ['Owner', '10,000']].map(([rank, n]) => (
-              <div key={rank} className="rounded-xl border border-border/40 bg-card/40 p-3">
-                <p className="text-xs text-muted-foreground">{rank}</p>
-                <p className="mt-1 text-xl font-bold tabular-nums">{n}<span className="text-xs font-normal text-muted-foreground"> /min</span></p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {API_TIERS.map((t) => (
+              <div key={t} className="rounded-xl border border-border/40 bg-card/40 p-3">
+                <p className="text-xs text-muted-foreground">{TIER_LABELS[t]}</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{TIER_LIMITS[t].toLocaleString('en-US')}<span className="text-xs font-normal text-muted-foreground"> /min</span></p>
               </div>
             ))}
           </div>
+          <div className="overflow-x-auto rounded-xl border border-border/40">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead className="bg-card/40 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Endpoint limit</th>
+                  {API_TIERS.map((t) => <th key={t} className="px-3 py-2 text-right font-medium">{TIER_LABELS[t]}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/40">
+                {Object.entries(BUCKETS).map(([id, b]) => (
+                  <tr key={id}>
+                    <td className="px-4 py-2">{b.label}</td>
+                    {API_TIERS.map((t) => <td key={t} className="px-3 py-2 text-right tabular-nums text-muted-foreground">{b.limits[t].toLocaleString('en-US')}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Going over returns <code className="rounded bg-muted px-1.5 py-0.5 font-mono">429 RATE_LIMITED</code> with a{' '}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono">Retry-After</code> header in seconds; the message names the limit you hit.
+            Check where you stand any time with <a href="#rate-limit-status" className="text-violet-300 hover:underline">GET /rate_limit</a>.
+            The public endpoints are limited per IP address instead: 60 a minute for the random image stream, 120 for stats and the users list.
+          </p>
         </GuideSection>
 
         <GuideSection id="permissions" icon={ShieldCheck} title="Permissions">

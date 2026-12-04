@@ -628,6 +628,9 @@ async function runEnsureSchema(): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      -- When (and which version of) the API terms the creator accepted
+      ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ;
+      ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS terms_version TEXT;
 
       -- Counters
       CREATE TABLE IF NOT EXISTS counters (

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { requireAuth, getCurrentUser } from '@/lib/auth';
+import { setFavorite } from '@/lib/postActions';
 
 export async function GET(request: NextRequest) {
   try {
@@ -117,28 +118,8 @@ export async function POST(request: NextRequest) {
       [user.id, imageDbId]
     );
 
-    let isFavorited = false;
-
-    if (existing.rows.length > 0) {
-      // Remove favorite
-      await query(`DELETE FROM favorites WHERE id = $1`, [existing.rows[0].id]);
-      await query(
-        `UPDATE images SET favorites = GREATEST(favorites - 1, 0) WHERE id = $1`,
-        [imageDbId]
-      );
-      isFavorited = false;
-    } else {
-      // Add favorite
-      await query(
-        `INSERT INTO favorites (user_id, image_id, created_at) VALUES ($1, $2, NOW())`,
-        [user.id, imageDbId]
-      );
-      await query(
-        `UPDATE images SET favorites = favorites + 1 WHERE id = $1`,
-        [imageDbId]
-      );
-      isFavorited = true;
-    }
+    // Toggle, through the same helper the API uses so the counter moves only on a real change
+    const { favorited: isFavorited } = await setFavorite(user.id, imageDbId, existing.rows.length === 0);
 
     const updated = await query(
       `SELECT favorites FROM images WHERE id = $1`,

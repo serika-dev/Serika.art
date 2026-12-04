@@ -19,18 +19,25 @@ const V1_COLUMNS = `i.id, i.sequential_id, i.user_id, i.username, i.url, i.thumb
 export async function GET(request: NextRequest) {
   try {
     // Validate API key
-    const validation = await validateApiKey(request, ['images:read']);
+    // Text search and random sampling are the expensive listings
+    const bucketParams = request.nextUrl.searchParams;
+    const bucket = bucketParams.get('q') ? 'search' : bucketParams.get('sort') === 'random' ? 'random' : undefined;
+    const validation = await validateApiKey(request, ['images:read'], bucket);
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }
 
     const searchParams = request.nextUrl.searchParams;
+    // Danbooru-style page=b<post_id> / page=a<post_id>: the posts just below or
+    // above a post id, highest or lowest first, without paging up to them
+    const pageParam = searchParams.get('page') || '1';
+    const idPage = /^([ab])(\d+)$/i.exec(pageParam);
     // "|| default" also covers non-numbers, which would otherwise reach SQL as NaN
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
+    const page = idPage ? 1 : Math.max(1, parseInt(pageParam) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20') || 20));
     const tagNames = searchParams.get('tags')?.split(',').filter(Boolean) || [];
     const ratings = searchParams.get('ratings')?.split(',').filter(Boolean) || [];
-    const sort = searchParams.get('sort') || 'newest';
+    const sort = searchParams.get('sort') || (idPage ? (idPage[1].toLowerCase() === 'b' ? 'id_desc' : 'id') : 'newest');
     const aiOnly = searchParams.get('ai') === 'true';
     const search = searchParams.get('q') || '';
     const userId = searchParams.get('user_id');
@@ -64,11 +71,34 @@ export async function GET(request: NextRequest) {
       const v = searchParams.get(name);
       return v === null ? null : Number(v);
     };
-    const afterId = idBound('after_id');
-    const beforeId = idBound('before_id');
+    let afterId = idBound('after_id');
+    let beforeId = idBound('before_id');
     for (const [name, v] of [['after_id', afterId], ['before_id', beforeId]] as const) {
       if (v !== null && (!Number.isInteger(v) || v < 0)) {
         return apiError(`${name} must be a post_id`, 400, 'INVALID_ID');
+      }
+    }
+    if (idPage) {
+      const n = Number(idPage[2]);
+      if (idPage[1].toLowerCase() === 'b') beforeId = beforeId === null ? n : Math.min(beforeId, n);
+      else afterId = afterId === null ? n : Math.max(afterId, n);
+    }
+
+    // Upload date range. A bare date (2026-01-31) covers that whole day, in UTC.
+    const dateBound = (name: string, endOfDay: boolean): Date | null | 'bad' => {
+      const v = searchParams.get(name);
+      if (v === null || v === '') return null;
+      const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(v);
+      const d = new Date(dateOnly ? `${v}T00:00:00Z` : v);
+      if (Number.isNaN(d.getTime())) return 'bad';
+      if (dateOnly && endOfDay) d.setUTCDate(d.getUTCDate() + 1);
+      return d;
+    };
+    const createdAfter = dateBound('created_after', false);
+    const createdBefore = dateBound('created_before', true);
+    for (const [name, v] of [['created_after', createdAfter], ['created_before', createdBefore]] as const) {
+      if (v === 'bad') {
+        return apiError(`${name} must be a date like 2026-01-31 or an ISO timestamp`, 400, 'INVALID_DATE');
       }
     }
 
@@ -126,6 +156,15 @@ export async function GET(request: NextRequest) {
 
     if (beforeId !== null) {
       whereClauses.push(`i.sequential_id < ${sql.add(beforeId)}`);
+    }
+
+    // created_after includes its own day; created_before includes the whole of a bare date
+    if (createdAfter instanceof Date) {
+      whereClauses.push(`i.created_at >= ${sql.add(createdAfter)}`);
+    }
+    if (createdBefore instanceof Date) {
+      const bareDate = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('created_before') || '');
+      whereClauses.push(`i.created_at ${bareDate ? '<' : '<='} ${sql.add(createdBefore)}`);
     }
 
     // Determine sort

@@ -1,4 +1,6 @@
+import { NextRequest } from 'next/server';
 import { query } from '@/lib/db';
+import { consumePublic } from '@/lib/apiRateLimits';
 import { apiResponse, apiError } from '@/lib/apiAuth';
 import { publicImageFilter } from '@/lib/contentFilters';
 import { swrCached } from '@/lib/swrCache';
@@ -6,8 +8,10 @@ import { publicCacheHeaders } from '@/lib/cacheHeaders';
 
 // GET /api/v1/stats - Get platform statistics (public endpoint, no auth required)
 // Six full-table counts took ~10 s: computed in the background every 10 minutes instead.
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const wait = await consumePublic(request, 'public-read');
+    if (wait !== null) return apiError(`Rate limit exceeded (120/min). Try again in ${wait} seconds`, 429, 'RATE_LIMITED');
     const stats = await swrCached('stats:v1', { freshSeconds: 600, maxAgeSeconds: 86400 }, computeStats);
     const res = apiResponse(stats);
     for (const [k, v] of Object.entries(publicCacheHeaders(300, { swr: 3600 }))) res.headers.set(k, v);

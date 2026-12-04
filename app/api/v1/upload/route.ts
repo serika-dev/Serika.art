@@ -16,7 +16,7 @@ const USE_LOCAL_STORAGE = process.env.USE_LOCAL_STORAGE === 'true';
 // POST /api/v1/upload - Upload an image via API
 export async function POST(request: NextRequest) {
   try {
-    const validation = await validateApiKey(request, ['upload']);
+    const validation = await validateApiKey(request, ['upload'], 'upload');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

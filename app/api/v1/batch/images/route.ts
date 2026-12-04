@@ -5,7 +5,7 @@ import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
 // POST /api/v1/batch/images - Get multiple images by IDs in a single request
 export async function POST(request: NextRequest) {
   try {
-    const validation = await validateApiKey(request, ['images:read']);
+    const validation = await validateApiKey(request, ['images:read'], 'batch');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

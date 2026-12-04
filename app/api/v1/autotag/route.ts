@@ -9,7 +9,7 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024;
 // Body: multipart `file`, or JSON { "post_id": 123 } for an existing post
 export async function POST(request: NextRequest) {
   try {
-    const validation = await validateApiKey(request, ['images:read']);
+    const validation = await validateApiKey(request, ['images:read'], 'autotag');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }

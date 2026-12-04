@@ -98,7 +98,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const validation = await validateApiKey(request, ['images:delete']);
+    const validation = await validateApiKey(request, ['images:delete'], 'delete');
     if (!validation.valid) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }
