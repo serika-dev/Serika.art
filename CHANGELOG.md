@@ -9,10 +9,12 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ## Unreleased
 
 ### Features
+- **Wikis for top artists** — the 50 most-posted artists now have researched wiki pages with an infobox, career history, notable works, links and sources, plus up-to-date bios and social links on their profiles.
 
 ### Changes
 
 ### Bug Fixes
+- **Artist wiki formatting** — citations now show as numbered footnotes with a References list, links inside italic or bold text work, and links in the middle of a sentence are no longer missed. On phones the infobox sits above the article instead of squeezing the text into a narrow column.
 
 ### Performance
 

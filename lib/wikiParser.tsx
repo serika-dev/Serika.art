@@ -330,7 +330,7 @@ function InfoboxWidget({ params }: { params: Record<string, string> }) {
 
   return (
     <div className={cn(
-      "float-right ml-6 mb-6 w-72 bg-zinc-900/80 border border-zinc-800 rounded-lg overflow-hidden shadow-xl",
+      "mb-6 w-full sm:float-right sm:ml-6 sm:w-72 bg-zinc-900/80 border border-zinc-800 rounded-lg overflow-hidden shadow-xl",
       params.class
     )} style={params.style ? JSON.parse(params.style) : undefined}>
       <div className="bg-gradient-to-r from-primary/20 to-primary/10 px-4 py-3 text-center border-b border-zinc-800">
@@ -1124,17 +1124,30 @@ function renderInlineMarkup(text: string): React.ReactNode {
       }
 
       // Bold: '''text'''
-      match = current.match(/^'''([^']+)'''/);
+      match = current.match(/^'''(.+?)'''/);
       if (match) {
-        result.push(<strong key={`bold-${idx++}`} className="font-bold text-white">{match[1]}</strong>);
+        result.push(<strong key={`bold-${idx++}`} className="font-bold text-white">{processText(match[1])}</strong>);
         current = current.substring(match[0].length);
         continue;
       }
 
-      // Italic: ''text''
-      match = current.match(/^''([^']+)''/);
+      // Italic: ''text'' (links and citations inside still work)
+      match = current.match(/^''(.+?)''/);
       if (match) {
-        result.push(<em key={`italic-${idx++}`} className="italic">{match[1]}</em>);
+        result.push(<em key={`italic-${idx++}`} className="italic">{processText(match[1])}</em>);
+        current = current.substring(match[0].length);
+        continue;
+      }
+
+      // Citation marker left by renderWikiContent for <ref>…</ref>
+      match = current.match(/^\u0001(\d+)\u0001/);
+      if (match) {
+        const n = match[1];
+        result.push(
+          <sup key={`cite-${idx++}`} className="ml-0.5 text-[10px]">
+            <a href={`#cite-note-${n}`} className="text-primary hover:underline">[{n}]</a>
+          </sup>
+        );
         current = current.substring(match[0].length);
         continue;
       }
@@ -1177,7 +1190,7 @@ function renderInlineMarkup(text: string): React.ReactNode {
       }
 
       // Regular character - accumulate until special pattern
-      let nextSpecial = current.search(/!\[|^\[\[|\[.*?\]\(|'''|''|`|https?:\/\//);
+      const nextSpecial = current.search(/!\[|\[\[|\[.*?\]\(|'''|''|`|https?:\/\/|\u0001/);
       if (nextSpecial === -1) {
         result.push(current);
         break;
@@ -1206,7 +1219,35 @@ export function renderWikiContent(content: string): React.ReactNode {
   
   // Remove categories from display
   let processedContent = content.replace(/\[\[Category:[^\]]+\]\]/gi, '');
-  
+
+  // Citations: <ref name="x">text</ref>, <ref>text</ref> and reuses
+  // <ref name="x" /> become numbered markers (numbered by first use) with the
+  // list under "== References ==" (or <references />, or at the end)
+  const refs: { n: number; text: string }[] = [];
+  const refNumbers = new Map<string, number>();
+  processedContent = processedContent.replace(
+    /<ref(?:\s+name\s*=\s*"([^"]+)")?\s*(?:\/>|>([\s\S]*?)<\/ref>)/gi,
+    (_m, name: string | undefined, text: string | undefined) => {
+      let n = name ? refNumbers.get(name) : undefined;
+      if (n === undefined) {
+        n = refs.length + 1;
+        refs.push({ n, text: '' });
+        if (name) refNumbers.set(name, n);
+      }
+      if (text?.trim()) refs[n - 1].text = text.trim();
+      return `\u0001${n}\u0001`;
+    }
+  );
+  if (refs.length > 0) {
+    if (/<references\s*\/>/i.test(processedContent)) {
+      processedContent = processedContent.replace(/<references\s*\/>/i, '\n\u0002\n');
+    } else if (/^==\s*References\s*==\s*$/im.test(processedContent)) {
+      processedContent = processedContent.replace(/^(==\s*References\s*==)\s*$/im, '$1\n\u0002');
+    } else {
+      processedContent = processedContent.trimEnd() + '\n\n== References ==\n\u0002\n';
+    }
+  }
+
   // Process widget templates {{WidgetName|param=value}}
   const widgetRegex = /\{\{([^|}]+)(?:\|([^}]*))?\}\}(?:\n([\s\S]*?)\n\{\{\/\1\}\})?/g;
   let lastIndex = 0;
@@ -1216,7 +1257,7 @@ export function renderWikiContent(content: string): React.ReactNode {
     // Add text before widget
     if (match.index > lastIndex) {
       const textBefore = processedContent.substring(lastIndex, match.index);
-      elements.push(<WikiTextRenderer key={key++} content={textBefore} />);
+      elements.push(<WikiTextRenderer key={key++} content={textBefore} refs={refs} />);
     }
 
     const widgetType = match[1].trim();
@@ -1233,14 +1274,14 @@ export function renderWikiContent(content: string): React.ReactNode {
 
   // Add remaining text
   if (lastIndex < processedContent.length) {
-    elements.push(<WikiTextRenderer key={key++} content={processedContent.substring(lastIndex)} />);
+    elements.push(<WikiTextRenderer key={key++} content={processedContent.substring(lastIndex)} refs={refs} />);
   }
 
   return <>{elements}</>;
 }
 
 // Render plain wiki text with basic formatting
-function WikiTextRenderer({ content }: { content: string }) {
+function WikiTextRenderer({ content, refs = [] }: { content: string; refs?: { n: number; text: string }[] }) {
   const lines = content.split('\n');
   const elements: React.ReactNode[] = [];
   let key = 0;
@@ -1260,6 +1301,21 @@ function WikiTextRenderer({ content }: { content: string }) {
   };
 
   lines.forEach((line, lineIndex) => {
+    // The references list (placed by renderWikiContent)
+    if (line.trim() === '\u0002') {
+      flushList();
+      elements.push(
+        <ol key={key++} className="my-4 list-decimal space-y-1.5 pl-6 text-xs text-zinc-400 marker:text-zinc-500">
+          {refs.map((r) => (
+            <li key={r.n} id={`cite-note-${r.n}`} className="scroll-mt-24 break-words leading-relaxed">
+              {r.text ? renderInlineMarkup(r.text) : <span className="italic">Source not given</span>}
+            </li>
+          ))}
+        </ol>
+      );
+      return;
+    }
+
     // Headers
     const headerMatch = line.match(/^(={2,6})\s*(.+?)\s*\1$/);
     if (headerMatch) {

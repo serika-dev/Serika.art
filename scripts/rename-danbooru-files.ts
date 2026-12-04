@@ -10,6 +10,7 @@
 //   bun --env-file=.env.local scripts/rename-danbooru-files.ts                 # dry run
 //   bun --env-file=.env.local scripts/rename-danbooru-files.ts --apply         # newest 1000
 //   ... --limit=5000   how many of the newest posts to look at
+//   ... --ids=12,34    only these posts (by images.id), whatever their age
 
 import { randomUUID } from 'crypto';
 import { appendFileSync } from 'fs';
@@ -19,6 +20,7 @@ import { b2Client, b2KeyFromUrl } from '../lib/b2';
 
 const APPLY = process.argv.includes('--apply');
 const LIMIT = Number(process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1] ?? 1000);
+const IDS = process.argv.find((a) => a.startsWith('--ids='))?.slice(6).split(',').map(Number).filter(Number.isInteger) ?? null;
 const PARALLEL = 8;
 const LOG = 'renamed-danbooru-files.log';
 const bucket = process.env.B2_BUCKET_NAME!;
@@ -68,12 +70,17 @@ async function rename(row: Row) {
 }
 
 async function main() {
-  const { rows } = await db.query<Row>(
-    `SELECT id, url, thumbnail_url FROM (SELECT id, url, thumbnail_url FROM images ORDER BY id DESC LIMIT $1) x
-      WHERE url LIKE '%danbooru-%' ORDER BY id DESC`,
-    [LIMIT]
-  );
-  console.log(`${APPLY ? 'Renaming' : 'Dry run:'} ${rows.length} of the newest ${LIMIT} posts`);
+  const { rows } = IDS
+    ? await db.query<Row>(
+        `SELECT id, url, thumbnail_url FROM images WHERE id = ANY($1::int[]) AND url LIKE '%danbooru-%' ORDER BY id DESC`,
+        [IDS]
+      )
+    : await db.query<Row>(
+        `SELECT id, url, thumbnail_url FROM (SELECT id, url, thumbnail_url FROM images ORDER BY id DESC LIMIT $1) x
+          WHERE url LIKE '%danbooru-%' ORDER BY id DESC`,
+        [LIMIT]
+      );
+  console.log(`${APPLY ? 'Renaming' : 'Dry run:'} ${rows.length} ${IDS ? `of ${IDS.length} listed` : `of the newest ${LIMIT}`} posts`);
 
   let next = 0, done = 0, failed = 0;
   await Promise.all(
