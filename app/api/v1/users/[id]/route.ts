@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { query } from '@/lib/db';
 import { validateApiKey, apiResponse, apiError } from '@/lib/apiAuth';
+import { swr } from '@/lib/apiCache';
 
 // GET /api/v1/users/[id] - Get user public profile (by ID or username)
 export async function GET(
@@ -15,14 +16,14 @@ export async function GET(
 
     const { id } = await params;
 
-    // Find in local Postgres users table
-    let userResult = await query(`SELECT * FROM users WHERE id = $1`, [id]);
-    if (userResult.rows.length === 0) {
-      userResult = await query(
-        `SELECT * FROM users WHERE LOWER(username) = LOWER($1)`,
-        [id]
-      );
-    }
+    // By id or username in one round trip; an exact id match wins
+    const userResult = await query(
+      `SELECT id, username, avatar_url, rank, created_at FROM users
+       WHERE id = $1 OR LOWER(username) = LOWER($1)
+       ORDER BY (id = $1) DESC
+       LIMIT 1`,
+      [id]
+    );
 
     if (userResult.rows.length === 0) {
       return apiError('User not found', 404, 'NOT_FOUND');
@@ -30,17 +31,25 @@ export async function GET(
 
     const user = userResult.rows[0];
 
-    // Get user stats in a single SQL query
-    const statsResult = await query(
-      `SELECT COUNT(*) as image_count,
-              COALESCE(SUM(upvotes), 0) as total_upvotes,
-              COALESCE(SUM(views), 0) as total_views
-       FROM images
-       WHERE user_id = $1`,
-      [user.id]
+    // Totals over every public post. For the shared import account that is
+    // millions of rows (~3 s), so they are cached: fresh for 10 minutes,
+    // served stale for up to a week while one background run refreshes them.
+    const stats = await swr(
+      `api:v1:user-stats:${user.id}`,
+      600,
+      async () => {
+        const res = await query(
+          `SELECT COUNT(*) as image_count,
+                  COALESCE(SUM(upvotes), 0) as total_upvotes,
+                  COALESCE(SUM(views), 0) as total_views
+           FROM images
+           WHERE user_id = $1 AND deleted = FALSE AND unlisted = FALSE`,
+          [user.id]
+        );
+        return res.rows[0] as { image_count: string; total_upvotes: string; total_views: string };
+      },
+      7 * 24 * 3600
     );
-
-    const stats = statsResult.rows[0];
 
     const formattedUser = {
       id: user.id,

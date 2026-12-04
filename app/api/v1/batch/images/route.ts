@@ -10,8 +10,12 @@ export async function POST(request: NextRequest) {
       return apiError(validation.error!, validation.statusCode!, 'UNAUTHORIZED');
     }
 
-    const body = await request.json();
-    const { ids } = body;
+    let ids: unknown;
+    try {
+      ({ ids } = await request.json());
+    } catch {
+      return apiError('Body must be JSON like {"ids": [1, 2]}', 400, 'INVALID_REQUEST');
+    }
 
     if (!ids || !Array.isArray(ids) || ids.length === 0) {
       return apiError('ids must be a non-empty array', 400, 'INVALID_REQUEST');
@@ -22,7 +26,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Convert and validate IDs
-    const parsedIds = ids.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+    const parsedIds = ids.map((id) => parseInt(String(id), 10)).filter((id) => !isNaN(id));
 
     if (parsedIds.length === 0) {
       return apiError('No valid IDs provided', 400, 'INVALID_IDS');
@@ -32,8 +36,8 @@ export async function POST(request: NextRequest) {
       `SELECT i.*, u.username as u_username
        FROM images i
        LEFT JOIN users u ON u.id = i.user_id
-       WHERE i.id = ANY($1)`,
-      [parsedIds]
+       WHERE i.id = ANY($1) AND i.deleted = FALSE AND (i.unlisted = FALSE OR i.user_id = $2)`,
+      [parsedIds, validation.apiKey!.user_id]
     );
 
     const images = imagesResult.rows;

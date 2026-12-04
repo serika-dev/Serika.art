@@ -20,34 +20,31 @@ export async function GET(
       return apiError('Invalid image ID', 400, 'INVALID_ID');
     }
 
-    const imageResult = await query(
-      `SELECT i.*, u.username as u_username
-       FROM images i
-       LEFT JOIN users u ON u.id = i.user_id
-       WHERE i.id = $1`,
-      [imageId]
-    );
+    // Deleted posts never come back; unlisted ones only to the key's owner.
+    // Tags and the comment count are fetched alongside, in one round of queries.
+    const [imageResult, tagsResult, commentCountResult] = await Promise.all([
+      query(
+        `SELECT i.*, u.username as u_username
+         FROM images i
+         LEFT JOIN users u ON u.id = i.user_id
+         WHERE i.id = $1 AND i.deleted = FALSE AND (i.unlisted = FALSE OR i.user_id = $2)`,
+        [imageId, validation.apiKey!.user_id]
+      ),
+      query(
+        `SELECT t.name, t.type
+         FROM image_tags it
+         JOIN tags t ON t.id = it.tag_id
+         WHERE it.image_id = $1`,
+        [imageId]
+      ),
+      query(`SELECT COUNT(*) as count FROM comments WHERE image_id = $1`, [imageId]),
+    ]);
 
     if (imageResult.rows.length === 0) {
       return apiError('Image not found', 404, 'NOT_FOUND');
     }
 
     const image = imageResult.rows[0];
-
-    // Get tags
-    const tagsResult = await query(
-      `SELECT t.name, t.type
-       FROM image_tags it
-       JOIN tags t ON t.id = it.tag_id
-       WHERE it.image_id = $1`,
-      [imageId]
-    );
-
-    // Get comment count
-    const commentCountResult = await query(
-      `SELECT COUNT(*) as count FROM comments WHERE image_id = $1`,
-      [imageId]
-    );
     const commentCount = parseInt(commentCountResult.rows[0].count, 10);
 
     // Format response
@@ -120,8 +117,9 @@ export async function DELETE(
 
     const image = imageResult.rows[0];
 
-    // Check ownership (API key owner must match image owner or be admin)
-    if (image.user_id && validation.apiKey!.user_id !== image.user_id) {
+    // Only the uploader or an admin may delete. Anonymous posts have no
+    // uploader, so they need an admin too.
+    if (!image.user_id || validation.apiKey!.user_id !== image.user_id) {
       // Check if user is admin
       const apiUserRank = await getUserRank(validation.apiKey!.user_id);
 
