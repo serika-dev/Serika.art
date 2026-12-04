@@ -27,7 +27,15 @@ const LANG_KEY = 'serika_docs_lang';
 const LANG_EVENT = 'serika-docs-lang';
 
 /** Code block with language tabs; the chosen language is shared by every panel on the page. */
-export function CodePanel({ title, samples }: { title?: string; samples: { label: string; code: string }[] }) {
+export function CodePanel({
+  title,
+  samples,
+  className,
+}: {
+  title?: React.ReactNode;
+  samples: { label: string; code: string }[];
+  className?: string;
+}) {
   const [lang, setLang] = useState(samples[0].label);
 
   // Remember the language and keep every panel on the page in sync
@@ -47,9 +55,9 @@ export function CodePanel({ title, samples }: { title?: string; samples: { label
   const current = samples.find((s) => s.label === lang) ?? samples[0];
 
   return (
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0d0d10]">
+    <div className={cn('overflow-hidden rounded-xl border border-white/10 bg-[#0d0d10]', className)}>
       <div className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
-        {title && <span className="px-2 text-xs font-medium text-zinc-500">{title}</span>}
+        {title && <span className="flex min-w-0 items-center gap-2 px-2 text-xs font-medium text-zinc-500">{title}</span>}
         {samples.length > 1 && samples.map((s) => (
           <button
             key={s.label}

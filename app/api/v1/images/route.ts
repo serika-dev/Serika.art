@@ -24,8 +24,9 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20')));
+    // "|| default" also covers non-numbers, which would otherwise reach SQL as NaN
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20') || 20));
     const tagNames = searchParams.get('tags')?.split(',').filter(Boolean) || [];
     const ratings = searchParams.get('ratings')?.split(',').filter(Boolean) || [];
     const sort = searchParams.get('sort') || 'newest';

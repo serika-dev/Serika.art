@@ -11,7 +11,7 @@ export const endpoints: Endpoint[] = [
   {
     id: 'list-images', method: 'GET', path: '/api/v1/images', title: 'List Images',
     description: 'Retrieve a paginated list of images with advanced filtering, tag constraints, and sorting.',
-    longDescription: 'Returns public, non-deleted, non-unlisted images. Supports multi-tag intersection filtering (all specified tags must match), rating filters, AI content filtering, dimension constraints, and full-text search across tags, descriptions, and usernames. Results include pre-fetched tags and engagement stats.',
+    longDescription: 'Returns public, non-deleted, non-unlisted images. Supports multi-tag intersection filtering (all specified tags must match), rating filters, AI content filtering, dimension constraints, post id ranges and text search across tags, descriptions and usernames. Results include tags and engagement stats. To walk the whole archive, follow next_cursor instead of raising page.',
     auth: true, permission: 'images:read',
     params: [
       { name: 'page', type: 'integer', default: '1', description: 'Page number for pagination.' },
@@ -23,7 +23,7 @@ export const endpoints: Endpoint[] = [
       { name: 'before_id', type: 'integer', description: 'Only posts with a post_id less than this.' },
       { name: 'cursor', type: 'integer', description: 'With sort=newest, oldest, id or id_desc: the next_cursor from the previous response. Returns the page after it and ignores page. Use this to walk the whole listing; it stays fast where deep page numbers get slow.' },
       { name: 'ai', type: 'boolean', description: 'Set to true to only return AI-generated images.' },
-      { name: 'q', type: 'string', description: 'Full-text search across tags, descriptions, and usernames.' },
+      { name: 'q', type: 'string', description: 'Case-insensitive substring search: matches descriptions, uploader usernames, and posts with any of the 50 most-used tags whose names contain q.' },
       { name: 'user_id', type: 'string', description: 'Filter by uploader user ID.' },
       { name: 'min_width', type: 'integer', default: '0', description: 'Minimum image width in pixels.' },
       { name: 'min_height', type: 'integer', default: '0', description: 'Minimum image height in pixels.' },
@@ -33,51 +33,65 @@ export const endpoints: Endpoint[] = [
   "data": [
     {
       "id": "6172269",
+      "dbid": "6172269",
       "post_id": 3086270,
       "url": "https://cdn.serika.art/uploads/image.jpg",
-      "thumbnail_url": "https://cdn.serika.art/thumbnails/thumb-image.jpg",
+      "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
       "width": 1920, "height": 1080,
       "file_size": 333250,
+      "content_type": "image/jpeg",
       "rating": "safe",
       "is_ai_generated": false,
+      "source": "https://www.pixiv.net/artworks/123",
+      "description": null,
       "tags": [
         { "name": "landscape", "type": "general" },
         { "name": "sunset", "type": "general" }
       ],
       "stats": { "upvotes": 42, "downvotes": 2, "favorites": 15, "views": 1337 },
       "user": { "id": "abc123", "username": "artist" },
-      "created_at": "2026-01-15T12:00:00.000Z"
+      "created_at": "2026-01-15T12:00:00.000Z",
+      "updated_at": "2026-01-16T08:30:00.000Z"
     }
   ],
   "meta": {
+    "timestamp": "2026-12-04T12:00:00.000Z",
     "pagination": { "page": 1, "limit": 20, "total": 2535893, "pages": 126795, "has_next": true, "has_prev": false, "next_cursor": 3086270 }
   }
 }`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_CURSOR: cursor is not a post_id, or sort is not newest, oldest, id or id_desc' },
+      { code: 400, meaning: 'INVALID_ID: after_id or before_id is not a post_id' },
+      { code: 404, meaning: 'TAG_NOT_FOUND: some of the tags exist and some don\'t (if none exist you get an empty list)' },
+    ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/images?page=1&limit=20&tags=landscape,nature&sort=popular"`,
     notes: [
       'To go through posts from oldest to newest, request sort=oldest&limit=100, then pass each response\'s meta.pagination.next_cursor as cursor until it is null.',
       'To start from a known post, use sort=id&after_id=<post_id> and keep following next_cursor. Post ids only go up, so this is the most stable order for syncing.',
       'Tag filtering uses intersection — all specified tags must be present on the image.',
-      'The sort=random option uses PostgreSQL RANDOM() and is not deterministic between requests.',
+      'sort=random returns a fresh random sample on every request, so page has no effect.',
+      'For broad listings (no q, user_id or size filters), total and pages are estimates.',
+      'Unknown sort values fall back to newest.',
       'Results exclude deleted and unlisted images automatically.',
     ],
   },
   {
     id: 'get-image', method: 'GET', path: '/api/v1/images/:id', title: 'Get Image Details',
-    description: 'Fetch complete metadata for a single image by its sequential ID.',
+    description: 'Fetch complete metadata for a single image by its id.',
     longDescription: 'Returns full image data including all tags, engagement statistics (upvotes, downvotes, favorites, views, score, comment count), uploader info, source URL, and timestamps. Automatically increments the view counter.',
     auth: true, permission: 'images:read',
     params: [
-      { name: 'id', type: 'integer', required: true, description: 'The sequential ID of the image (post_id).' },
+      { name: 'id', type: 'integer', required: true, description: 'The image\'s id field from other responses (also returned as dbid). Not post_id: for that, use GET /api/v1/images?after_id=<post_id - 1>&sort=id&limit=1.' },
     ],
     responseExample: `{
   "success": true,
   "data": {
     "id": "6172269",
+    "dbid": "6172269",
     "post_id": 3086270,
     "url": "https://cdn.serika.art/uploads/image.jpg",
-    "thumbnail_url": "https://cdn.serika.art/thumbnails/thumb-image.jpg",
+    "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
     "original_filename": "sunset_photo.jpg",
     "width": 1920, "height": 1080,
     "file_size": 333250,
@@ -97,25 +111,35 @@ export const endpoints: Endpoint[] = [
     "user": { "id": "abc123", "username": "artist" },
     "created_at": "2026-01-15T12:00:00.000Z",
     "updated_at": "2026-01-16T08:30:00.000Z"
-  }
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
 }`,
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
-  "https://serika.art/api/v1/images/3086270"`,
-    notes: ['Each GET request increments the view counter (non-blocking).', 'The id parameter accepts the sequential ID (post_id), not the internal database UUID.'],
+  "https://serika.art/api/v1/images/6172269"`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: id is not a number' },
+      { code: 404, meaning: 'NOT_FOUND: no image with that id' },
+    ],
+    notes: [
+      'Each GET request increments the view counter (non-blocking).',
+      'id is the image\'s id (dbid), not the post_id shown in site URLs.',
+    ],
   },
   {
     id: 'delete-image', method: 'DELETE', path: '/api/v1/images/:id', title: 'Delete Image',
     description: 'Permanently delete an image and all associated data.',
     longDescription: 'Deletes the image record along with all votes, favorites, comments, and tag associations in a single atomic transaction. Tag counts are decremented accordingly. Requires either image ownership or admin rank.',
     auth: true, permission: 'images:delete',
-    params: [{ name: 'id', type: 'integer', required: true, description: 'Sequential ID of the image to delete.' }],
-    responseExample: `{ "success": true, "data": { "deleted": true, "id": "6172269" } }`,
+    params: [{ name: 'id', type: 'integer', required: true, description: 'The id (dbid) of the image to delete. The image\'s id field from other responses (also returned as dbid). Not post_id: for that, use GET /api/v1/images?after_id=<post_id - 1>&sort=id&limit=1.' }],
+    responseExample: `{ "success": true, "data": { "deleted": true, "id": "6172269" }, "meta": { "timestamp": "2026-12-04T12:00:00.000Z" } }`,
     curlExample: `curl -X DELETE -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
-  "https://serika.art/api/v1/images/3086270"`,
+  "https://serika.art/api/v1/images/6172269"`,
     errorCodes: [
-      { code: 403, meaning: 'You do not own this image and are not an admin.' },
-      { code: 404, meaning: 'Image not found.' },
+      { code: 400, meaning: 'INVALID_ID: id is not a number' },
+      { code: 403, meaning: 'FORBIDDEN: you do not own this image and are not an admin' },
+      { code: 404, meaning: 'NOT_FOUND: no image with that id' },
     ],
+    notes: ['Double-check you are sending the id (dbid), not the post_id: they are different numbers and point at different posts.'],
   },
   {
     id: 'similar-images', method: 'GET', path: '/api/v1/images/:id/similar', title: 'Similar Images',
@@ -123,16 +147,17 @@ export const endpoints: Endpoint[] = [
     longDescription: 'Uses a tag-intersection algorithm: finds all other public images that share tags with the source image, ranks them by the number of shared tags (descending), then by upvotes. Only returns images with the same rating as the source. Each result includes shared_tags count and up to 10 tags.',
     auth: true, permission: 'images:read',
     params: [
-      { name: 'id', type: 'integer', required: true, description: 'Sequential ID of the source image.' },
+      { name: 'id', type: 'integer', required: true, description: 'The source image\'s id field from other responses (also returned as dbid). Not post_id: for that, use GET /api/v1/images?after_id=<post_id - 1>&sort=id&limit=1.' },
       { name: 'limit', type: 'integer', default: '10', description: 'Number of similar images to return. Min: 1, Max: 50.' },
     ],
     responseExample: `{
   "success": true,
   "data": {
-    "source_id": "3086270",
+    "source_id": "6172269",
     "similar": [
       {
         "id": "6172100",
+        "dbid": "6172100",
         "post_id": 3086100,
         "sequential_id": 3086100,
         "url": "https://cdn.serika.art/uploads/similar.jpg",
@@ -146,10 +171,15 @@ export const endpoints: Endpoint[] = [
       }
     ],
     "count": 10
-  }
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
 }`,
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
-  "https://serika.art/api/v1/images/3086270/similar?limit=10"`,
+  "https://serika.art/api/v1/images/6172269/similar?limit=10"`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: id is not a number' },
+      { code: 404, meaning: 'NOT_FOUND: no image with that id' },
+    ],
     notes: ['Only returns images with the same rating as the source image.', 'Results are ranked by shared_tags DESC, then upvotes DESC.', 'Deleted and unlisted images are automatically excluded.'],
   },
   {
@@ -173,18 +203,31 @@ export const endpoints: Endpoint[] = [
   "success": true,
   "data": {
     "id": "5000001",
+    "dbid": "5000001",
     "post_id": 2500000,
     "url": "https://cdn.serika.art/uploads/random.jpg",
-    "thumbnail_url": "https://cdn.serika.art/thumbnails/thumb-random.jpg",
+    "thumbnail_url": "https://cdn.serika.art/thumbnails/random.jpg",
     "width": 2560, "height": 1440,
+    "file_size": 1830211,
+    "content_type": "image/jpeg",
     "rating": "safe",
+    "is_ai_generated": false,
+    "source": null,
+    "description": null,
     "tags": [{ "name": "nature", "type": "general" }],
-    "stats": { "upvotes": 10, "favorites": 3, "views": 200 },
+    "stats": { "upvotes": 10, "downvotes": 0, "favorites": 3, "views": 200 },
     "user": { "id": "xyz", "username": "photographer" },
     "created_at": "2026-03-10T14:00:00.000Z"
   },
-  "meta": { "count": 1, "requested": 1 }
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "count": 1, "requested": 1 }
 }`,
+    errorCodes: [
+      { code: 404, meaning: 'TAG_NOT_FOUND: one of the tags does not exist' },
+    ],
+    notes: [
+      'If nothing matches, data is an empty array (even with count=1) and meta.message explains why.',
+      'Unknown exclude_tags are ignored.',
+    ],
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/random?count=5&tags=nature&no_ai=true"`,
   },
@@ -197,15 +240,21 @@ export const endpoints: Endpoint[] = [
       { name: 'width', type: 'integer', required: true, description: 'Output width (16–8000).' },
       { name: 'height', type: 'integer', required: true, description: 'Output height (16–8000).' },
       { name: 'fit', type: 'string', default: 'cover', description: 'Resize mode: cover, contain, fill, inside, outside.' },
-      { name: 'format', type: 'string', default: 'png', description: 'Output format: png, jpeg, webp.' },
+      { name: 'format', type: 'string', default: 'png', description: 'Output format: png, jpeg (or jpg), webp.' },
       { name: 'quality', type: 'integer', default: '85', description: 'Output quality (1–100). Only applies to jpeg/webp.' },
-      { name: 'tags', type: 'string', description: 'Filter by tags.' },
-      { name: 'ratings', type: 'string', default: 'safe', description: 'Filter by rating.' },
+      { name: 'tags', type: 'string', description: 'Comma-separated tags; all must match. An unknown tag returns the placeholder image.' },
+      { name: 'exclude_tags', type: 'string', description: 'Comma-separated tags to leave out.' },
+      { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings to pick from.' },
+      { name: 'ai', type: 'boolean', description: 'true = AI-generated images only.' },
+      { name: 'no_ai', type: 'boolean', description: 'true = leave out AI-generated images.' },
+      { name: 'match_size', type: 'boolean', default: 'false', description: 'Only pick images whose aspect ratio is close to width:height.' },
+      { name: 'aspect_tolerance', type: 'number', default: '0.2', description: 'How far the aspect ratio may be off with match_size=true.' },
       { name: 'blur', type: 'boolean', description: 'Apply Gaussian blur.' },
       { name: 'grayscale', type: 'boolean', description: 'Convert to grayscale.' },
     ],
     headers: [
-      { name: 'X-Image-Id', type: 'string', description: 'Database ID of the selected image.' },
+      { name: 'X-Image-Id', type: 'string', description: 'id (dbid) of the selected image.' },
+      { name: 'X-DBID', type: 'string', description: 'Same as X-Image-Id.' },
       { name: 'X-Post-Id', type: 'string', description: 'Sequential ID of the selected image.' },
       { name: 'X-Original-Width', type: 'string', description: 'Original width before resize.' },
       { name: 'X-Original-Height', type: 'string', description: 'Original height before resize.' },
@@ -224,6 +273,11 @@ Response headers:
 
 # With filters:
 <img src="https://serika.art/api/v1/random/1920/1080/image.png?format=webp&tags=nature&fit=cover" />`,
+    notes: [
+      'Responses are cached for about a minute (Cache-Control: max-age=60), so the same URL keeps returning the same picture briefly. Add a throwaway query parameter for a new one each time.',
+      'Each image served counts as a view on its post.',
+      'When nothing matches you get a grey placeholder PNG with status 200; invalid dimensions return a plain-text 400.',
+    ],
   },
   {
     id: 'list-tags', method: 'GET', path: '/api/v1/tags', title: 'List Tags',
@@ -244,7 +298,8 @@ Response headers:
     { "id": "2", "name": "portrait", "type": "general", "count": 38100, "created_at": "2025-01-01T00:00:00Z" }
   ],
   "meta": {
-    "pagination": { "page": 1, "limit": 100, "total": 511429, "pages": 5115, "has_next": true }
+    "timestamp": "2026-12-04T12:00:00.000Z",
+    "pagination": { "page": 1, "limit": 100, "total": 511429, "pages": 5115, "has_next": true, "has_prev": false }
   }
 }`,
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
@@ -265,11 +320,15 @@ Response headers:
     responseExample: `{
   "success": true,
   "users": [
-    { "id": "abc123", "username": "artist", "avatarUrl": "https://…", "rank": "user", "createdAt": "2025-01-01T00:00:00.000Z", "uploadCount": 108 }
+    { "_id": "abc123", "id": "abc123", "username": "artist", "avatarUrl": "https://…", "rank": "user", "createdAt": "2025-01-01T00:00:00.000Z", "uploadCount": 108 }
   ],
   "pagination": { "page": 1, "limit": 50, "total": 312, "pages": 7 }
 }`,
     curlExample: `curl "https://serika.art/api/v1/users?sort=uploads&contributors=true"`,
+    notes: [
+      'Unlike most endpoints, users and pagination are top-level fields here, not inside data.',
+      'A page past the end returns the last page.',
+    ],
   },
   {
     id: 'get-user', method: 'GET', path: '/api/v1/users/:identifier', title: 'Get User Profile',
@@ -287,10 +346,12 @@ Response headers:
     "rank": "user",
     "stats": { "images": 42, "total_upvotes": 1337, "total_views": 50000 },
     "created_at": "2025-01-01T00:00:00.000Z"
-  }
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
 }`,
     curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   "https://serika.art/api/v1/users/artist"`,
+    errorCodes: [{ code: 404, meaning: 'NOT_FOUND: no user with that id or username' }],
   },
   {
     id: 'upload', method: 'POST', path: '/api/v1/upload', title: 'Upload Image',
@@ -298,8 +359,8 @@ Response headers:
     longDescription: 'Accepts multipart/form-data with the image file, tags, and metadata. The server automatically generates a thumbnail, extracts dimensions, uploads to CDN storage, creates tag records (or reuses existing ones), and assigns a sequential post ID.',
     auth: true, permission: 'upload',
     body: [
-      { name: 'file', type: 'File', required: true, description: 'Image file. Supported: JPEG, PNG, GIF, WebP. Max: 100MB.' },
-      { name: 'tags', type: 'string', required: true, description: 'JSON array of tag objects or comma-separated string. Min 5, Max 100 tags (with auto_tag=true, predicted tags count towards the 5).' },
+      { name: 'file', type: 'File', required: true, description: 'Image file. Supported: JPEG, PNG, GIF, WebP, AVIF. Max: 100MB.' },
+      { name: 'tags', type: 'string', description: 'JSON array of tag objects or names, or a comma-separated string. Min 5, Max 100 tags. Required unless auto_tag=true (predicted tags count towards the 5).' },
       { name: 'rating', type: 'string', required: true, description: 'Content rating: safe, sensitive, questionable, or explicit (sensitive = suggestive, not explicit). With auto_tag=true it may be omitted and the predicted rating is used.' },
       { name: 'auto_tag', type: 'boolean', default: 'false', description: 'Run the autotagger and add its confident tag predictions to the ones you send (see POST /api/v1/autotag).' },
       { name: 'is_ai_generated', type: 'boolean', default: 'false', description: 'Whether the image is AI-generated.' },
@@ -310,18 +371,28 @@ Response headers:
   "success": true,
   "data": {
     "id": "6172270",
+    "dbid": "6172270",
     "post_id": 3086271,
     "url": "https://cdn.serika.art/uploads/image.png",
-    "thumbnail_url": "https://cdn.serika.art/thumbnails/thumb-image.jpg",
+    "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
     "width": 1920, "height": 1080,
     "file_size": 2048000,
+    "content_type": "image/png",
     "rating": "safe",
     "is_ai_generated": false,
     "tags": [{ "name": "nature", "type": "general" }],
     "created_at": "2026-05-28T12:00:00.000Z"
   },
-  "meta": { "message": "Image uploaded successfully" }
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "message": "Image uploaded successfully" }
 }`,
+    errorCodes: [
+      { code: 400, meaning: 'MISSING_FILE, INVALID_FILE_TYPE, FILE_TOO_LARGE or INVALID_IMAGE: no usable image' },
+      { code: 400, meaning: 'MISSING_TAGS, TOO_MANY_TAGS or NOT_ENOUGH_TAGS: fewer than 5 or more than 100 tags' },
+      { code: 400, meaning: 'INVALID_RATING: not safe, sensitive, questionable or explicit' },
+      { code: 403, meaning: 'FORBIDDEN: the key has no upload scope' },
+      { code: 502, meaning: 'STORAGE_REFUSED: the file could not be stored, try again' },
+      { code: 503, meaning: 'AUTOTAGGER_UNAVAILABLE: auto_tag=true while the tagger is offline' },
+    ],
     curlExample: `curl -X POST "https://serika.art/api/v1/upload" \\
   -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   -F "file=@photo.png" \\
@@ -330,7 +401,8 @@ Response headers:
   -F "is_ai_generated=false"`,
     notes: [
       'Tags can be a JSON array: [{"name":"tag","type":"general"}] or comma-separated: "tag1, tag2".',
-      'Valid tag types: general, artist, character, copyright, meta.',
+      'Valid tag types: general, artist, character, copyright, meta. A type only applies when the tag is new; comma-separated tags are lowercased.',
+      'With auto_tag=true and no rating, the predicted rating is used (safe if the tagger gives none).',
       'A 320×320 JPEG thumbnail is automatically generated.',
       'With auto_tag=true and the autotagger offline, the upload fails with 503 AUTOTAGGER_UNAVAILABLE unless you also sent tags and a rating.',
       'Uploads with fewer than 5 distinct tags are refused with 400 NOT_ENOUGH_TAGS. See https://serika.art/guidelines/tagging.',
@@ -344,7 +416,7 @@ Response headers:
     longDescription: 'Runs the post through the autotagger and returns every prediction plus missing_tags: the confident predictions the post does not have yet. With apply=true those are added to the post (tags are only ever added, never removed); that needs the images:write permission, and the key owner must be the uploader or a moderator.',
     auth: true, permission: 'images:read (images:write with apply=true)',
     params: [
-      { name: 'id', type: 'integer', required: true, description: 'Post ID (sequential).' },
+      { name: 'id', type: 'integer', required: true, description: 'The post_id (unlike GET /images/:id, which takes the image id).' },
       { name: 'apply', type: 'boolean', default: 'false', description: 'Add the missing confident tags to the post. Also accepted as JSON body {"apply": true}.' },
     ],
     responseExample: `{
@@ -360,8 +432,10 @@ Response headers:
   "meta": { "timestamp": "2026-10-21T12:00:00.000Z" }
 }`,
     errorCodes: [
+      { code: 400, meaning: 'INVALID_ID: id is not a number' },
       { code: 403, meaning: 'apply=true by someone other than the uploader or a moderator' },
-      { code: 404, meaning: 'Post not found' },
+      { code: 404, meaning: 'Post not found, deleted or unlisted' },
+      { code: 502, meaning: 'FETCH_FAILED: the post\'s image could not be downloaded' },
       { code: 422, meaning: 'The image could not be read' },
       { code: 503, meaning: 'Autotagger is offline' },
     ],
@@ -371,11 +445,11 @@ Response headers:
   {
     id: 'autotag', method: 'POST', path: '/api/v1/autotag', title: 'Predict Tags',
     description: 'Predict Danbooru-style tags and a content rating for an image.',
-    longDescription: 'Runs the image through the Serika autotagger (a WD v3 tagger model, compatible with the Danbooru autotagger API). Every prediction comes with a confidence score; "recommended" marks the ones confident enough to apply automatically (general ≥ 0.35, character ≥ 0.75). Tag names and types are matched against existing Serika tags, and "is_new" marks predictions that do not exist on Serika yet.',
+    longDescription: 'Runs the image through the Serika autotagger (a WD v3 tagger model, compatible with the Danbooru autotagger API). Every prediction comes with a confidence score; "recommended" marks the ones confident enough to apply automatically (general ≥ 0.35, character ≥ 0.75). Tag names and types are matched against existing Serika tags, and isNew marks predictions that do not exist on Serika yet. ratingScores gives the confidence for every rating, and suggestive how likely the image is suggestive.',
     auth: true, permission: 'images:read',
     body: [
-      { name: 'file', type: 'File', description: 'Image file (multipart/form-data). Max: 100MB.' },
-      { name: 'post_id', type: 'integer', description: 'Alternatively, a JSON body {"post_id": 123} to tag an existing post.' },
+      { name: 'file', type: 'File', description: 'Image file (multipart/form-data). Max: 50MB.' },
+      { name: 'post_id', type: 'integer', description: 'Alternatively, a JSON body {"post_id": 123} to tag an existing public post.' },
     ],
     responseExample: `{
   "success": true,
@@ -386,20 +460,25 @@ Response headers:
       { "name": "twintails", "type": "general", "score": 0.93, "recommended": true, "isNew": false },
       { "name": "headset", "type": "general", "score": 0.27, "recommended": false, "isNew": false }
     ],
-    "rating": { "value": "safe", "score": 0.91 }
+    "rating": { "value": "safe", "score": 0.91 },
+    "ratingScores": { "safe": 0.91, "sensitive": 0.07, "questionable": 0.01, "explicit": 0.01 },
+    "suggestive": 0.04
   },
   "meta": { "timestamp": "2026-10-20T12:00:00.000Z" }
 }`,
     errorCodes: [
-      { code: 400, meaning: 'No file / unreadable image' },
+      { code: 400, meaning: 'MISSING_FILE: neither a file nor a post_id' },
+      { code: 400, meaning: 'FILE_TOO_LARGE: over 50MB' },
+      { code: 400, meaning: 'INVALID_IMAGE: the image could not be read' },
       { code: 404, meaning: 'post_id not found' },
+      { code: 502, meaning: 'FETCH_FAILED: the post\'s image could not be downloaded' },
       { code: 503, meaning: 'Autotagger is offline' },
     ],
     curlExample: `curl -X POST "https://serika.art/api/v1/autotag" \\
   -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
   -F "file=@image.jpg"`,
     notes: [
-      'Predictions scoring below 0.2 are not returned.',
+      'Predictions scoring below 0.2 are not returned. rating, ratingScores and suggestive can be null when the tagger gives none.',
       'Ratings map Danbooru general → safe, sensitive → sensitive, questionable → questionable, explicit → explicit.',
     ],
   },
@@ -411,11 +490,207 @@ Response headers:
   "success": true,
   "data": {
     "totals": { "images": 3086271, "tags": 511429, "users": 1016 },
-    "images_by_rating": { "safe": 2100000, "questionable": 700000, "explicit": 286271 },
+    "images_by_rating": { "safe": 2100000, "sensitive": 120000, "questionable": 580000, "explicit": 286271 },
     "images_by_type": { "ai_generated": 450000, "non_ai": 2636271 },
     "activity": { "uploads_last_24h": 150 }
-  }
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
 }`,
     curlExample: `curl "https://serika.art/api/v1/stats"`,
+    notes: ['Recomputed every 10 minutes and cacheable for 5, so numbers lag slightly.'],
+  },
+  {
+    id: 'batch-images', method: 'POST', path: '/api/v1/batch/images', title: 'Get Images in Bulk',
+    description: 'Fetch up to 100 images by id in one request.',
+    longDescription: 'Send a JSON body with an array of image ids. Returns the matching images with their tags, stats and uploader, in the order you asked for them. Ids that match nothing are skipped, so compare found with requested. Ids are the image id field (dbid), not post_id.',
+    auth: true, permission: 'images:read',
+    body: [
+      { name: 'ids', type: 'array', required: true, description: 'Image ids (the id field, not post_id). 1–100 entries. Numeric strings are accepted; entries that are not numbers are ignored.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "images": [
+      {
+        "id": "6172269",
+        "dbid": "6172269",
+        "post_id": 3086270,
+        "sequential_id": 3086270,
+        "url": "https://cdn.serika.art/uploads/image.jpg",
+        "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+        "width": 1920, "height": 1080,
+        "file_size": 333250,
+        "content_type": "image/jpeg",
+        "rating": "safe",
+        "is_ai_generated": false,
+        "source": "https://www.pixiv.net/artworks/123",
+        "description": "",
+        "tags": [{ "name": "landscape", "type": "general" }],
+        "stats": { "upvotes": 42, "downvotes": 2, "favorites": 15, "views": 1337 },
+        "user": { "id": "abc123", "username": "artist" },
+        "created_at": "2026-01-15T12:00:00.000Z"
+      }
+    ],
+    "found": 1,
+    "requested": 2
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_REQUEST: ids is missing, empty or not an array' },
+      { code: 400, meaning: 'TOO_MANY_IDS: more than 100 ids' },
+      { code: 400, meaning: 'INVALID_IDS: none of the ids is a number' },
+    ],
+    notes: [
+      'requested counts every entry you sent, including invalid ones.',
+      'user is null for posts without an uploader account.',
+    ],
+    curlExample: `curl -X POST "https://serika.art/api/v1/batch/images" \\
+  -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"ids":[6172269,6172100]}'`,
+  },
+  {
+    id: 'search', method: 'GET', path: '/api/v1/search', title: 'Search',
+    description: 'Search images, tags and users with a single query.',
+    longDescription: 'Case-insensitive substring search. An image matches when one of its tags, its description or its uploader\'s username contains q (tag matching uses the first 100 tags whose name contains q). Images are ordered by upvotes, tags by usage count, and users match on username. Deleted and unlisted images are excluded.',
+    auth: true, permission: 'images:read',
+    params: [
+      { name: 'q', type: 'string', required: true, description: 'Search text, at least 2 characters.' },
+      { name: 'type', type: 'string', default: 'all', description: 'What to search: all, images, tags, users.' },
+      { name: 'limit', type: 'integer', default: '10', description: 'Results per section. Min: 1, Max: 50.' },
+      { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings for image results: safe, sensitive, questionable, explicit.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "images": [
+      {
+        "id": "6172269",
+        "dbid": "6172269",
+        "post_id": 3086270,
+        "url": "https://cdn.serika.art/uploads/image.jpg",
+        "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+        "width": 1920, "height": 1080,
+        "rating": "safe",
+        "tags": ["landscape", "sunset", "mountain", "sky", "scenery"],
+        "stats": { "upvotes": 42, "views": 1337 }
+      }
+    ],
+    "tags": [
+      { "id": "1", "name": "landscape", "type": "general", "count": 45231 }
+    ],
+    "users": [
+      { "id": "abc123", "username": "landscaper", "avatar_url": null, "rank": "user" }
+    ]
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z", "query": "landscape", "type": "all" }
+}`,
+    errorCodes: [
+      { code: 400, meaning: 'INVALID_QUERY: q is missing or shorter than 2 characters' },
+    ],
+    notes: [
+      'data only has the sections type asks for; an unknown type returns an empty data object.',
+      'Image tags here are plain names, at most 5 per image.',
+      'ratings only filters images.',
+    ],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/search?q=landscape&type=all&limit=10"`,
+  },
+  {
+    id: 'trending', method: 'GET', path: '/api/v1/trending', title: 'Trending',
+    description: 'Top posts from the last day, week or month, plus the tags most common among them.',
+    longDescription: 'Ranks public posts created within the period by trend_score = upvotes × 3 + favorites × 5 + views × 0.1. tags lists up to 20 tags that appear most often across the returned posts (trending_count), with each tag\'s overall usage (total_count).',
+    auth: true, permission: 'images:read',
+    params: [
+      { name: 'period', type: 'string', default: 'day', description: 'Rolling window: day (24 hours), week (7 days) or month (30 days).' },
+      { name: 'limit', type: 'integer', default: '20', description: 'Number of posts. Min: 1, Max: 50.' },
+      { name: 'ratings', type: 'string', default: 'safe', description: 'Comma-separated ratings: safe, sensitive, questionable, explicit. Invalid values are ignored.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "period": "week",
+    "images": [
+      {
+        "id": "6172269",
+        "dbid": "6172269",
+        "post_id": 3086270,
+        "sequential_id": 3086270,
+        "url": "https://cdn.serika.art/uploads/image.jpg",
+        "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg",
+        "width": 1920, "height": 1080,
+        "rating": "safe",
+        "is_ai_generated": false,
+        "trend_score": 335,
+        "tags": ["landscape", "sunset", "mountain", "sky", "scenery"],
+        "stats": { "upvotes": 42, "favorites": 15, "views": 1337 },
+        "uploaded_at": "2026-12-01T12:00:00.000Z"
+      }
+    ],
+    "tags": [
+      { "id": "1", "name": "landscape", "type": "general", "trending_count": 7, "total_count": 45231 }
+    ]
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    notes: [
+      'Periods are rolling windows ending now, not calendar days, weeks or months.',
+      'Unknown period values are treated as day.',
+      'Image tags are plain names, at most 5 per post.',
+    ],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/trending?period=week&limit=20"`,
+  },
+  {
+    id: 'get-tag', method: 'GET', path: '/api/v1/tags/:name', title: 'Get Tag',
+    description: 'Fetch one tag with its live post count and a few sample images.',
+    longDescription: 'Looks the tag up by exact name, lowercased and trimmed (use underscores, e.g. long_hair). count is the number of public posts with the tag, counted at request time. sample_images holds up to 5 of the most-upvoted safe-rated public posts with the tag.',
+    auth: true, permission: 'tags:read',
+    params: [
+      { name: 'name', type: 'string', required: true, description: 'Tag name, URL-encoded. Case-insensitive; spaces are not converted to underscores.' },
+    ],
+    responseExample: `{
+  "success": true,
+  "data": {
+    "id": "1",
+    "name": "landscape",
+    "type": "general",
+    "count": 45231,
+    "created_at": "2025-01-01T00:00:00.000Z",
+    "sample_images": [
+      { "id": "6172269", "thumbnail_url": "https://cdn.serika.art/thumbnails/image.jpg", "rating": "safe" }
+    ]
+  },
+  "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
+}`,
+    errorCodes: [
+      { code: 404, meaning: 'NOT_FOUND: no tag with that name' },
+    ],
+    notes: [
+      'sample_images[].id is the image id (dbid), not post_id.',
+      'count here can differ from the count in GET /api/v1/tags, which is a stored counter.',
+    ],
+    curlExample: `curl -H "Authorization: Bearer sk_serika_YOUR_KEY" \\
+  "https://serika.art/api/v1/tags/landscape"`,
+  },
+  {
+    id: 'api-index', method: 'GET', path: '/api/v1', title: 'API Index',
+    description: 'A machine-readable summary of the API: version, docs and terms links, endpoints, auth and rate limits. No API key required.',
+    longDescription: 'Returns a fixed JSON document. Unlike other endpoints it is not wrapped in { "success": true, "data": … }.',
+    auth: false,
+    responseExample: `{
+  "name": "SerikaART API",
+  "version": "1.0.0",
+  "documentation": "https://serika.art/api-docs",
+  "terms": "https://serika.art/api-terms",
+  "endpoints": {
+    "images": { "list": "GET /api/v1/images", "get": "GET /api/v1/images/:id", … },
+    …
+  },
+  "authentication": { "methods": ["Authorization: Bearer <api_key>", "X-API-Key: <api_key>"], "key_format": "sk_serika_*" },
+  "rate_limits": { "default": "60 requests/minute", "user_max": "60 requests/minute", … }
+}`,
+    curlExample: `curl "https://serika.art/api/v1"`,
   },
 ];

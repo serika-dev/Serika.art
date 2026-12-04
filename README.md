@@ -203,25 +203,33 @@ serika.art/
 
 ## 🔌 API Reference
 
-### Public Endpoints
+The public API lives under `https://serika.art/api/v1`. Full reference, with request and response examples: [serika.art/api-docs](https://serika.art/api-docs).
+
+- **Auth:** create a key at [serika.art/api-keys](https://serika.art/api-keys) and send `Authorization: Bearer sk_serika_…` (or `X-API-Key`).
+- **Rate limits:** 60 requests a minute per key by default, raisable up to your rank's cap (moderator 120, admin 1,000).
+- **Terms:** using the API means agreeing to the [API terms](https://serika.art/api-terms). Nothing from the API may be used to train AI.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/images` | List images with pagination & filters |
-| `GET` | `/api/images/[id]` | Get single image details |
-| `GET` | `/api/tags` | Search and list tags |
-| `GET` | `/api/artists` | List artists |
+| `GET` | `/api/v1/images` | List and filter images; `cursor`, `after_id` and `sort=id` for walking the archive |
+| `GET` | `/api/v1/images/:id` | One image by its id (dbid) |
+| `POST` | `/api/v1/batch/images` | Up to 100 images by id |
+| `GET` | `/api/v1/images/:id/similar` | Images sharing the most tags |
+| `DELETE` | `/api/v1/images/:id` | Delete an image you own |
+| `GET` | `/api/v1/search` | Search images, tags and users |
+| `GET` | `/api/v1/trending` | Top posts of the day, week or month |
+| `POST` | `/api/v1/upload` | Upload an image (moderators and above) |
+| `POST` | `/api/v1/autotag` | Predict tags and a rating for an image |
+| `POST` | `/api/v1/images/:id/autotag` | Predict (and optionally add) tags for a post |
+| `GET` | `/api/v1/tags`, `/api/v1/tags/:name` | List tags, or one tag with samples |
+| `GET` | `/api/v1/users`, `/api/v1/users/:id` | User directory and profiles |
+| `GET` | `/api/v1/random` | Random image metadata |
+| `GET` | `/api/v1/random/:w/:h/image.png` | A random image file, no key needed |
+| `GET` | `/api/v1/stats` | Site totals, no key needed |
 
-### Authenticated Endpoints
+The routes under `/api/*` without `v1` are the website's own session-based endpoints and may change at any time.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/upload` | Upload new image |
-| `POST` | `/api/vote` | Vote on an image |
-| `POST` | `/api/favorite` | Toggle favorite status |
-| `GET` | `/api/users/[id]/favorites` | Get user's favorites |
-
-> 📖 Full API documentation available at [serika.art/api-docs](https://serika.art/api-docs)
+The endpoint list for the docs page is in `app/api-docs/endpoints.ts`; keep it, `app/api/v1/route.ts` and this table in step when routes change.
 
 ---
 

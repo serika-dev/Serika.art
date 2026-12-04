@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Ban } from 'lucide-react';
+import { Ban, Bot, Copy, Gauge, KeyRound, UserX, EyeOff } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'API Terms of Use',
@@ -9,6 +9,25 @@ export const metadata: Metadata = {
 };
 
 const UPDATED = '4 December 2026';
+
+const SECTIONS = [
+  { id: 'ai-training', label: 'AI and machine learning' },
+  { id: 'allowed', label: 'What you can build' },
+  { id: 'not-allowed', label: "What else isn't allowed" },
+  { id: 'artists', label: "Artists' rights" },
+  { id: 'enforcement', label: 'Enforcement' },
+  { id: 'service', label: 'The service' },
+  { id: 'contact', label: 'Questions' },
+];
+
+const BANNED = [
+  { icon: Bot, label: 'AI training and datasets' },
+  { icon: Copy, label: 'Mirroring the site' },
+  { icon: Gauge, label: 'Dodging rate limits' },
+  { icon: KeyRound, label: 'Sharing API keys' },
+  { icon: UserX, label: 'Removing artist credit' },
+  { icon: EyeOff, label: 'NSFW where minors can see it' },
+];
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -21,7 +40,24 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 export default function ApiTermsPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-16">
+    <div className="mx-auto flex max-w-5xl gap-12 px-4 py-10 sm:px-6 sm:py-16">
+      <aside className="hidden w-52 shrink-0 lg:block">
+        <nav aria-label="On this page" className="sticky top-24">
+          <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">On this page</p>
+          <ol className="space-y-1 border-l border-border/40">
+            {SECTIONS.map((s, i) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`} className="-ml-px block border-l border-transparent py-1 pl-4 text-sm text-muted-foreground transition-colors hover:border-violet-400 hover:text-foreground">
+                  <span className="mr-2 font-mono text-xs text-muted-foreground/60">{i + 1}</span>{s.label}
+                </a>
+              </li>
+            ))}
+          </ol>
+          <Link href="/api-docs" className="mt-6 block text-sm text-violet-300 hover:underline">← API reference</Link>
+        </nav>
+      </aside>
+
+    <main className="min-w-0 max-w-3xl flex-1">
       <header className="mb-8">
         <p className="mb-2 text-sm font-semibold text-violet-300">
           <Link href="/api-docs" className="hover:underline">API reference</Link> · Terms
@@ -40,6 +76,18 @@ export default function ApiTermsPage() {
             every other field. Breaking this rule ends your access.
           </p>
         </div>
+      </div>
+
+      <div className="mb-8">
+        <p className="mb-3 text-sm font-semibold">Any of these ends your access</p>
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {BANNED.map(({ icon: Icon, label }) => (
+            <li key={label} className="flex items-center gap-3 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 text-sm text-rose-100/90">
+              <Icon className="h-4 w-4 shrink-0 text-rose-400" aria-hidden />
+              {label}
+            </li>
+          ))}
+        </ul>
       </div>
 
       <p className="leading-relaxed text-foreground/80">
@@ -115,5 +163,6 @@ export default function ApiTermsPage() {
         </p>
       </Section>
     </main>
+    </div>
   );
 }

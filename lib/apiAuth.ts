@@ -207,6 +207,10 @@ export function apiResponse<T>(data: T, meta?: Record<string, any>) {
 
 // Create API error response
 export function apiError(error: string, statusCode: number = 400, code?: string) {
+  // Routes pass every failed key check as UNAUTHORIZED; give rate limits and
+  // missing scopes the codes the docs promise
+  if (code === 'UNAUTHORIZED' && statusCode === 429) code = 'RATE_LIMITED';
+  else if (code === 'UNAUTHORIZED' && statusCode === 403) code = 'FORBIDDEN';
   return NextResponse.json(
     {
       success: false,
