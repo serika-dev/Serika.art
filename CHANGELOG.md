@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**284 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.4.0.
+**286 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.4.1.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -11,7 +11,6 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
-- **Slimmer footer** — the footer is back to two slim rows: site links on top, then the copyright, version, a smaller status indicator and Terms, Privacy and DMCA. The big sign-up banner is gone.
 
 ### Bug Fixes
 
@@ -20,6 +19,15 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Security
 
 ### Removed
+
+---
+
+## v1.4.1 — 2026-12-04
+
+**Tag:** `v1.4.1` · **Commit:** `118d8f0`
+
+### Changes
+- **Slimmer footer** — the footer is back to two slim rows: site links on top, then the copyright, version, a smaller status indicator and Terms, Privacy and DMCA. The big sign-up banner is gone.
 
 ---
 
