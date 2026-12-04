@@ -5,6 +5,7 @@ import type { ArtistProfile } from '@/lib/artistProfile';
 import { useAuth } from '@/lib/AuthContext';
 import Link from 'next/link';
 import PreviewLink from '@/components/PreviewLink';
+import { SOCIAL_PLATFORMS, orderedSocials, platformFor, platformForUrl, socialDisplayText } from '@/lib/artistSocials';
 import NsfwBlur from '@/components/NsfwBlur';
 import NextImage from 'next/image';
 import { 
@@ -56,16 +57,7 @@ import {
   Palette,
   Clock
 } from 'lucide-react';
-import { 
-  SiX,
-  SiBluesky,
-  SiYoutube, 
-  SiPixiv, 
-  SiDeviantart, 
-  SiArtstation, 
-  SiPatreon, 
-  SiLinktree 
-} from 'react-icons/si';
+import { SiYoutube } from 'react-icons/si';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -94,19 +86,7 @@ interface Artist {
   avatarUrl?: string;
   bannerUrl?: string;
   bio?: string;
-  socials: {
-    twitter?: string;
-    bluesky?: string;
-    youtube?: string;
-    pixiv?: string;
-    deviantart?: string;
-    artstation?: string;
-    patreon?: string;
-    linktree?: string;
-    carrd?: string;
-    website?: string;
-    skeb?: string;
-  };
+  socials: Record<string, string | undefined>;
   createdAt: string;
   updatedAt: string;
 }
@@ -534,6 +514,8 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
   const [editing, setEditing] = useState(false);
   const [editBio, setEditBio] = useState(initial.artist?.bio || '');
   const [editSocials, setEditSocials] = useState<Artist['socials']>((initial.artist?.socials as Artist['socials']) || {});
+  // Link fields picked from "Add a link" that are still empty
+  const [shownSocialInputs, setShownSocialInputs] = useState<string[]>([]);
   const [editAvatarUrl, setEditAvatarUrl] = useState(initial.artist?.avatarUrl || '');
   const [editBannerUrl, setEditBannerUrl] = useState(initial.artist?.bannerUrl || '');
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -954,34 +936,6 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
 
   const formatTagName = (name: string) => name.replace(/_/g, ' ');
 
-  const socialIcons: Record<string, { icon: any; label: string; bgColor: string }> = {
-    twitter: { icon: SiX, label: 'X (Twitter)', bgColor: 'bg-black' },
-    bluesky: { icon: SiBluesky, label: 'Bluesky', bgColor: 'bg-[#0085ff]' },
-    youtube: { icon: SiYoutube, label: 'YouTube', bgColor: 'bg-red-600' },
-    pixiv: { icon: SiPixiv, label: 'Pixiv', bgColor: 'bg-[#0096fa]' },
-    deviantart: { icon: SiDeviantart, label: 'DeviantArt', bgColor: 'bg-[#05cc47]' },
-    artstation: { icon: SiArtstation, label: 'ArtStation', bgColor: 'bg-[#13aff0]' },
-    patreon: { icon: SiPatreon, label: 'Patreon', bgColor: 'bg-[#ff424d]' },
-    linktree: { icon: SiLinktree, label: 'Linktree', bgColor: 'bg-[#43e55e]' },
-    carrd: { icon: Globe, label: 'Carrd', bgColor: 'bg-pink-500' },
-    website: { icon: Globe, label: 'Website', bgColor: 'bg-purple-500' },
-    skeb: { icon: Palette, label: 'Skeb', bgColor: 'bg-[#00c2b8]' },
-  };
-
-  // Social patterns for bio parsing
-  const socialPatterns = [
-    { pattern: /https?:\/\/(www\.)?youtube\.com\/(c\/|channel\/|@)?([\w-]+)/i, type: 'youtube', extract: (m: RegExpMatchArray) => m[3] },
-    { pattern: /https?:\/\/(www\.)?(twitter|x)\.com\/([\w-]+)/i, type: 'twitter', extract: (m: RegExpMatchArray) => m[3] },
-    { pattern: /https?:\/\/bsky\.app\/profile\/([\w.-]+)/i, type: 'bluesky', extract: (m: RegExpMatchArray) => m[1] },
-    { pattern: /https?:\/\/(www\.)?pixiv\.net\/(en\/)?users?\/(\d+)/i, type: 'pixiv', extract: (m: RegExpMatchArray) => m[3] },
-    { pattern: /https?:\/\/(www\.)?deviantart\.com\/([\w-]+)/i, type: 'deviantart', extract: (m: RegExpMatchArray) => m[2] },
-    { pattern: /https?:\/\/(www\.)?artstation\.com\/([\w-]+)/i, type: 'artstation', extract: (m: RegExpMatchArray) => m[2] },
-    { pattern: /https?:\/\/(www\.)?patreon\.com\/([\w-]+)/i, type: 'patreon', extract: (m: RegExpMatchArray) => m[2] },
-    { pattern: /https?:\/\/(www\.)?linktr\.ee\/([\w-]+)/i, type: 'linktree', extract: (m: RegExpMatchArray) => m[2] },
-    { pattern: /https?:\/\/([\w-]+)\.carrd\.co\/?/i, type: 'carrd', extract: (m: RegExpMatchArray) => m[1] },
-    { pattern: /https?:\/\/(www\.)?skeb\.jp\/@([\w-]+)/i, type: 'skeb', extract: (m: RegExpMatchArray) => m[2] },
-  ];
-
   const renderBio = (bio: string) => {
     const parts: React.ReactNode[] = [];
     const combinedPattern = /(https?:\/\/[^\s]+)|#([\w_]+)/g;
@@ -996,21 +950,11 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
 
       if (match[1]) {
         const url = match[1];
-        let socialType: string | null = null;
-        let username = '';
+        const platform = platformForUrl(url);
 
-        for (const { pattern, type, extract } of socialPatterns) {
-          const socialMatch = url.match(pattern);
-          if (socialMatch) {
-            socialType = type;
-            username = extract(socialMatch);
-            break;
-          }
-        }
-
-        if (socialType && socialIcons[socialType]) {
-          const iconInfo = socialIcons[socialType];
-          const Icon = iconInfo.icon;
+        if (platform) {
+          const Icon = platform.icon;
+          const username = socialDisplayText(platform, url);
           parts.push(
             <a
               key={`social-${keyIndex++}`}
@@ -1019,7 +963,7 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
               rel="noopener noreferrer"
               className={cn(
                 "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium text-white transition hover:opacity-80 mx-0.5",
-                iconInfo.bgColor
+                platform.color
               )}
               style={{ verticalAlign: 'middle' }}
             >
@@ -1061,12 +1005,6 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
     }
 
     return parts;
-  };
-
-  const getWebsiteType = (url: string): string => {
-    if (/linktr\.ee/i.test(url)) return 'linktree';
-    if (/\.carrd\.co/i.test(url)) return 'carrd';
-    return 'website';
   };
 
   const overallRating = totalReviews > 0 
@@ -1663,39 +1601,41 @@ export default function ArtistPage({ tagName, initial }: { tagName: string; init
                   <CardContent className="space-y-2">
                     {editing ? (
                       <div className="space-y-3">
-                        {Object.entries(socialIcons).map(([key, { label }]) => (
-                          <div key={key}>
-                            <Label className="text-xs text-muted-foreground">{label}</Label>
-                            <Input placeholder={`${label} URL`} className="h-8 text-sm mt-1"
-                              value={editSocials[key as keyof typeof editSocials] || ''}
-                              onChange={(e) => setEditSocials(prev => ({ ...prev, [key]: e.target.value }))} />
+                        {SOCIAL_PLATFORMS.filter((p) => editSocials[p.key] !== undefined || shownSocialInputs.includes(p.key)).map((p) => (
+                          <div key={p.key}>
+                            <Label className="text-xs text-muted-foreground flex items-center gap-1.5"><p.icon className="w-3 h-3" />{p.label}</Label>
+                            <Input placeholder={p.placeholder} className="h-8 text-sm mt-1"
+                              value={editSocials[p.key] || ''}
+                              onChange={(e) => setEditSocials(prev => ({ ...prev, [p.key]: e.target.value }))} />
                           </div>
                         ))}
+                        <select
+                          aria-label="Add a link"
+                          className="h-8 w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm text-muted-foreground"
+                          value=""
+                          onChange={(e) => { const k = e.target.value; if (k) setShownSocialInputs((prev) => [...prev, k]); }}
+                        >
+                          <option value="">+ Add a link…</option>
+                          {SOCIAL_PLATFORMS.filter((p) => editSocials[p.key] === undefined && !shownSocialInputs.includes(p.key)).map((p) => (
+                            <option key={p.key} value={p.key}>{p.label}</option>
+                          ))}
+                        </select>
                       </div>
                     ) : (
                       <>
-                        {Object.entries(artist.socials || {}).filter(([_, v]) => v).length > 0 ? (
-                          Object.entries(artist.socials || {}).map(([key, value]) => {
-                            if (!value) return null;
-                            let socialKey = key === 'website' ? getWebsiteType(value) : key;
-                            const social = socialIcons[socialKey] || socialIcons.website;
+                        {orderedSocials(artist.socials).length > 0 ? (
+                          orderedSocials(artist.socials).map(([key, value]) => {
+                            const social = platformFor(key, value);
                             const Icon = social.icon;
-                            let displayText = social.label;
-                            try {
-                              const url = new URL(value.startsWith('http') ? value : `https://${value}`);
-                              const pathParts = url.pathname.split('/').filter(Boolean);
-                              if (pathParts.length > 0 && pathParts[pathParts.length - 1] !== 'c') {
-                                displayText = pathParts[pathParts.length - 1];
-                              }
-                              if (socialKey === 'carrd') displayText = url.hostname.split('.')[0];
-                            } catch {}
+                            const href = value.startsWith('http') ? value : `https://${value}`;
                             return (
-                              <a key={key} href={value.startsWith('http') ? value : `https://${value}`}
+                              <a key={key} href={href}
                                 target="_blank" rel="noopener noreferrer"
-                                className={cn("flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white transition hover:opacity-80", social.bgColor)}>
-                                <Icon className="w-4 h-4" />
-                                <span className="flex-1 truncate font-medium">{displayText}</span>
-                                <ExternalLink className="w-3 h-3 opacity-60" />
+                                title={social.label}
+                                className={cn("flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white transition hover:opacity-80", social.color)}>
+                                <Icon className="w-4 h-4 shrink-0" />
+                                <span className="flex-1 truncate font-medium">{socialDisplayText(social, value)}</span>
+                                <span className="text-[10px] uppercase tracking-wide opacity-60">{social.label}</span>
                               </a>
                             );
                           })

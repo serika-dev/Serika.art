@@ -935,22 +935,27 @@ Response headers:
   {
     id: 'get-artist', method: 'GET', path: '/api/v1/artists/:name', title: 'Get Artist',
     description: 'One artist\'s public profile.',
-    longDescription: 'What the artist page shows: post count, verification, bio, social links, avatar and banner. Works for any artist tag; tags nobody has set up return an empty profile.',
+    longDescription: 'What the artist page shows: post count, verification, bio, social links, avatar and banner. Works for any artist tag; tags nobody has set up return an empty profile. `socials` maps a platform key to a URL; keys include twitter, bluesky, pixiv, fanbox, fantia, patreon, kofi, skeb, vgen, booth, dlsite, cien, youtube, niconico, twitch, tiktok, instagram, facebook, threads, misskey, tumblr, deviantart, artstation, linktree, litlink, carrd, blog and website. More may be added, so treat unknown keys as plain links.',
     auth: true, permission: 'tags:read',
     params: [{ name: 'name', type: 'string', required: true, description: 'Artist tag name (spaces or underscores).' }],
     responseExample: `{
   "success": true,
   "data": {
-    "name": "wlop",
-    "post_count": 1532,
+    "name": "dairi",
+    "post_count": 17234,
     "verified": false,
     "claimed_by": null,
-    "avatar_url": null,
-    "banner_url": null,
-    "bio": null,
-    "socials": {},
-    "url": "https://serika.art/artist/wlop",
-    "posts_url": "https://serika.art/api/v1/images?tags=wlop"
+    "avatar_url": "https://cdn.serika.art/artists/35969fc7-8ddd-4f6a-88d1-f3181c24c3b9.jpg",
+    "banner_url": "https://cdn.serika.art/artists/….jpg",
+    "bio": "dairi is an illustrator and member of the doujin circle Mirror Image…",
+    "socials": {
+      "twitter": "https://x.com/dairi155",
+      "pixiv": "https://www.pixiv.net/users/4920496",
+      "fanbox": "https://dairi.fanbox.cc/",
+      "niconico": "https://www.nicovideo.jp/user/3494232"
+    },
+    "url": "https://serika.art/artist/dairi",
+    "posts_url": "https://serika.art/api/v1/images?tags=dairi"
   },
   "meta": { "timestamp": "2026-12-04T12:00:00.000Z" }
 }`,
