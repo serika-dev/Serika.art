@@ -13,6 +13,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Changes
 
 ### Bug Fixes
+- **Android builds work again** — app releases and nightly builds failed at the Android SDK setup; GitHub releases now carry that version's changelog as their notes.
 
 ### Performance
 

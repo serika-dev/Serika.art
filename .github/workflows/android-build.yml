@@ -15,9 +15,16 @@ on:
     paths:
       - 'android/**'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Build and publish the release for an existing tag (e.g. v1.0.0). Leave empty for a plain build.'
+        required: false
+        default: ''
 
 env:
   JAVA_VERSION: '17'
+  # The release this run publishes: the pushed tag, or the one asked for by hand
+  RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
 
 jobs:
   build:
@@ -32,6 +39,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG || github.ref }}
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -42,6 +51,10 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default also asks for the long-removed "tools" package, which
+          # current cmdline-tools no longer have (the step failed outright)
+          packages: 'platform-tools'
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
@@ -61,37 +74,45 @@ jobs:
 
       # Create release when tagged
       - name: Get version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE_TAG != ''
         id: version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+        run: echo "VERSION=${RELEASE_TAG#v}" >> $GITHUB_OUTPUT
+
+      # Release notes: this version's section of CHANGELOG.md
+      - name: Release notes from CHANGELOG.md
+        if: env.RELEASE_TAG != ''
+        working-directory: .
+        run: |
+          awk -v v="## ${RELEASE_TAG}" '
+            index($0, v) == 1 { on = 1; next }
+            on && /^## / { exit }
+            on && !/^\*\*Tag:\*\*/ { print }
+          ' CHANGELOG.md | sed -e '/^---$/d' > release-notes.md
+          {
+            echo ""
+            echo "### Install the Android app"
+            echo "Download the APK below, allow installs from unknown sources, and open it. Needs Android 8.0 or newer."
+            echo ""
+            echo "Full changelog: https://serika.art/changelog"
+          } >> release-notes.md
+          cat release-notes.md
 
       - name: Rename APK for release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE_TAG != ''
         run: |
           mkdir -p release
           cp app/build/outputs/apk/debug/app-debug.apk release/serika-art-${{ steps.version.outputs.VERSION }}.apk
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE_TAG != ''
         uses: softprops/action-gh-release@v1
         with:
-          name: Serika.art Android v${{ steps.version.outputs.VERSION }}
-          body: |
-            ## Serika.art Android v${{ steps.version.outputs.VERSION }}
-            
-            ### Download
-            Download the APK file below and install it on your Android device.
-            
-            ### Installation
-            1. Download the APK file
-            2. Enable "Install from unknown sources" in your Android settings
-            3. Open the downloaded APK to install
-            
-            ### Requirements
-            - Android 8.0 (API 26) or higher
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Serika.art v${{ steps.version.outputs.VERSION }}
+          body_path: release-notes.md
           files: android/release/serika-art-${{ steps.version.outputs.VERSION }}.apk
           draft: false
-          prerelease: ${{ contains(github.ref, 'beta') || contains(github.ref, 'alpha') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, 'beta') || contains(env.RELEASE_TAG, 'alpha') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
