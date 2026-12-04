@@ -44,6 +44,8 @@ keep the same headings and style:
 - If an Unreleased bullet already covers the area, extend it instead of adding
   a near duplicate.
 - Security entries describe the fix, not how to exploit the old behaviour.
+- Never mention importing posts from Danbooru or other sites (the importer,
+  import jobs, imported files): that work stays out of the public changelog.
 - Internal refactors, docs-only and test-only changes don't get an entry.
 - Never touch released sections, and never bump versions yourself.
 

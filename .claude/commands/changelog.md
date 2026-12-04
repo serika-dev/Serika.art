@@ -21,6 +21,8 @@ Rules:
 - If an existing Unreleased bullet already covers the area, extend it instead
   of adding a near duplicate.
 - Security entries describe the fix, not how to exploit the old behaviour.
+- Never mention importing posts from Danbooru or other sites (the importer,
+  import jobs, imported files).
 - Don't bump versions and don't add a release section; releases are cut by the
   maintainer with `bun run release`.
 

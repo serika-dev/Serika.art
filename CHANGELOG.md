@@ -52,7 +52,6 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 - **Tags use underscores everywhere**, and `-tag` in searches excludes a tag. Posts filters show exactly what is being searched.
 - **Staff ranks come from serika.moe** — moderators and admins are managed in one place.
 - **Serika Ads** — Serika's own native ad cards share ad slots 50/50 with ExoClick, keep working with uBlock Origin, and Serika+ subscribers see no ads.
-- **Imported images are named by a random id** instead of `danbooru-<id>` on the CDN.
 - **Post images** — about 1280px WebP samples by default, with the full-size original on demand.
 - **Bug reports and feature requests** from the contact page go to Serika Issues.
 - **Discord links** point at the live invite.
@@ -62,14 +61,13 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 - **Uploads over 10 MB** no longer fail to parse, and broken images or storage refusals are reported instead of creating broken posts.
 - **Artist pages** stop crashing and handle names with spaces; missing posts return real 404s.
 - **Random artwork** on the sign-in page no longer repeats back to back and answers straight away.
-- **Danbooru imports** stop and explain when Danbooru refuses the request.
 - **Multi-tag searches** with a tag that doesn't exist return nothing instead of silently dropping the tag.
 - **API docs sidebar** highlights the section you clicked.
 
 ### Performance
 - **Every API endpoint answers in under a second** — similar images and single tags used to time out after 45 seconds, text search took up to 30 seconds.
 - **Much faster listings and pages** — cached pages and APIs, ISR, direct-CDN thumbnails, less JavaScript, and no layout shift on the posts grid.
-- **Imports no longer slow the site** — a dedicated database pool, a gentler default speed and capped memory use (big imports once took the whole server down).
+- **Background work no longer slows the site** — its own database pool, a gentler pace and capped memory use (one big job once took the whole server down).
 - **The database moved from MongoDB to PostgreSQL**, with indexes for every listing.
 
 ### Security
@@ -119,7 +117,6 @@ Everything from the site's launch on December 8, 2025, plus the first Android ap
 
 ### Features
 - **Serika.art launches** — an anime art image board with posts, tags, artists, user profiles, comments, votes and favorites, sign-in through Serika Accounts and anonymous uploads.
-- **Danbooru import** for admins, with unlimited imports, speed modes and job management.
 - **Tag suggestions** with scoring and complementary tags while uploading.
 - **Posts page filters**, sorting (including file size and resolution), infinite scroll and an image count; a /users page.
 - **Ratings remembered** in a cookie, a public API with keys and rate limits, image editing, and a Christmas theme.
