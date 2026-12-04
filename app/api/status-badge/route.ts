@@ -10,6 +10,8 @@ export const revalidate = 30;
  */
 export async function GET(request: NextRequest) {
   const theme = request.nextUrl.searchParams.get('theme') === 'light' ? 'light' : 'dark';
+  // size=sm: 12px muted label and a smaller dot, to sit in a line of small text
+  const small = request.nextUrl.searchParams.get('size') === 'sm';
 
   let upstream: Response;
   try {
@@ -24,7 +26,10 @@ export async function GET(request: NextRequest) {
   }
 
   let html = (await upstream.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-  const fix = `<meta name="color-scheme" content="${theme}"><style>html,body{background:transparent!important;margin:0;color-scheme:${theme}}</style>`;
+  const smallCss = small
+    ? `a{height:24px!important;padding:0 6px 0 0!important}svg{width:13px!important;height:13px!important;margin-right:6px!important}a div{font:400 12px/1 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif!important;color:${theme === 'dark' ? '#a1a1aa' : '#52525b'}!important}a:hover div{color:${theme === 'dark' ? '#fff' : '#18181b'}!important}a:hover{background:transparent!important}`
+    : '';
+  const fix = `<meta name="color-scheme" content="${theme}"><style>html,body{background:transparent!important;margin:0;color-scheme:${theme}}${smallCss}</style>`;
   html = html.includes('</head>') ? html.replace('</head>', `${fix}</head>`) : `${fix}${html}`;
 
   return new NextResponse(html, {

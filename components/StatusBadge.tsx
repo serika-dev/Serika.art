@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
  * white text whenever this page is color-scheme: dark. theme follows the
  * page's `dark` class.
  */
-export default function StatusBadge() {
+export default function StatusBadge({ size = 'md' }: { size?: 'md' | 'sm' }) {
   const [dark, setDark] = useState(true);
 
   useEffect(() => {
@@ -24,10 +24,10 @@ export default function StatusBadge() {
 
   return (
     <iframe
-      src={`/api/status-badge?theme=${theme}`}
+      src={`/api/status-badge?theme=${theme}${size === 'sm' ? '&size=sm' : ''}`}
       title="Serika status"
-      width={250}
-      height={30}
+      width={size === 'sm' ? 190 : 250}
+      height={size === 'sm' ? 24 : 30}
       scrolling="no"
       style={{ colorScheme: theme, border: 0, background: 'transparent' }}
       className="block bg-transparent"

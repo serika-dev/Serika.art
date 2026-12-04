@@ -11,6 +11,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
+- **Slimmer footer** — the footer is back to two slim rows: site links on top, then the copyright, version, a smaller status indicator and Terms, Privacy and DMCA. The big sign-up banner is gone.
 
 ### Bug Fixes
 
