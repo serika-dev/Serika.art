@@ -22,8 +22,9 @@ Rules:
   of adding a near duplicate.
 - Security entries describe the fix, not how to exploit the old behaviour.
 - Never mention importing posts from Danbooru or other sites (the importer,
-  import jobs, imported files).
-- Don't bump versions and don't add a release section; releases are cut by the
-  maintainer with `bun run release`.
+  import jobs, imported files), or admin and staff-only tools.
+- Then tell the user which release this needs (patch for fixes, minor for new
+  features or redesigns, major for breaking changes) per AGENTS.md; cut it with
+  `bun run release <bump>` when the change ships.
 
 Show the final bullet(s) you added.

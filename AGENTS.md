@@ -18,7 +18,8 @@ inside the Next server (`instrumentation.ts`). There is a native Android app in
   `bun --env-file=.env.local scripts/<name>.ts`; delete them afterwards.
 - The owner may have uncommitted work in the tree: never stash, reset or commit
   it. Commit only your own files.
-- Don't push, tag or send email unless the owner asks.
+- Don't push, tag or send email unless the owner asks (tags only through the
+   release flow below).
 
 ## Changelog (required for user-visible changes)
 
@@ -45,28 +46,43 @@ keep the same headings and style:
   a near duplicate.
 - Security entries describe the fix, not how to exploit the old behaviour.
 - Never mention importing posts from Danbooru or other sites (the importer,
-  import jobs, imported files): that work stays out of the public changelog.
+  import jobs, imported files), and leave out admin and staff-only tools
+  (admin panel, moderation tooling, staff ranks). The changelog is for the
+  people using the site and the API.
 - Internal refactors, docs-only and test-only changes don't get an entry.
-- Never touch released sections, and never bump versions yourself.
+- Never edit released sections; new entries always go under Unreleased.
 
 The `/changelog` slash command (`.claude/commands/changelog.md`) writes an
 entry for you. The public changelog page is `/changelog`, built from this file.
 
 ## Versions and releases
 
-The website and the Android app share **one version** (semver), released by
-the maintainer:
+The website and the Android app share **one version** (semver). **Every change
+you ship gets its own release**, sized by what it does:
+
+| Bump | When | Examples |
+|------|------|----------|
+| `patch` (1.0.0 → 1.0.1) | Fixes and small tweaks | a bug fix, copy or spacing changes, a faster query |
+| `minor` (1.0.1 → 1.1.0) | New features or redesigns, nothing breaks | a new page, a redesigned page, new API endpoints or parameters |
+| `major` (1.1.0 → 2.0.0) | Breaking changes | removing or renaming an API endpoint or field, changing what an existing parameter means |
+
+When several changes go out together, use the biggest bump among them. The
+flow, after the change and its `## Unreleased` entry are committed:
 
 ```bash
-bun run release:dry [patch|minor|major]   # preview the diff, writes nothing
-bun run release minor --commit --tag      # bump, commit "release: vX.Y.Z", annotated tag
-git push && git push origin vX.Y.Z        # the script never pushes
+bun run release:dry <patch|minor|major>   # check the diff
+bun run release <patch|minor|major>       # bumps versions, moves Unreleased into "## vX.Y.Z — date"
+git add CHANGELOG.md package.json android/app/build.gradle.kts
+git commit -m "release: vX.Y.Z"           # with the usual co-author line
+git tag -a vX.Y.Z -m "Serika.art vX.Y.Z"
+git push && git push origin vX.Y.Z        # only when the owner asked for the change to ship
 ```
 
+(`bun run release <bump> --commit --tag` does the commit and tag in one go.)
 `scripts/release.ts` bumps `package.json` and `android/app/build.gradle.kts`
-(`versionName`, `versionCode + 1`), moves `## Unreleased` into
-`## vX.Y.Z — YYYY-MM-DD` with its tag and commit, and leaves a fresh
-Unreleased. Pushing a `v*` tag runs the Android Build & Release workflow.
+(`versionName`, `versionCode + 1`) and leaves a fresh Unreleased. Pushing a
+`v*` tag runs the Android Build & Release workflow, which publishes the APK
+with that version's changelog section as its notes.
 
 **Never hard-code a version.** Import `APP_VERSION` / `VERSION_LABEL` /
 `BUILD_SHA` from `lib/version.ts`; `next.config.ts` inlines them at build time.
@@ -77,6 +93,7 @@ Unreleased. Pushing a `v*` tag runs the Android Build & Release workflow.
 1. `npx tsc --noEmit -p .` passes.
 2. `npx eslint <files you touched>`: no new errors.
 3. UI changes checked in a browser at desktop and phone width.
-4. User-visible change → `## Unreleased` bullet in `CHANGELOG.md`.
+4. User-visible change → `## Unreleased` bullet in `CHANGELOG.md`, then a
+   patch, minor or major release for it (see above).
 5. Conventional commit messages: `feat(scope): …`, `fix(scope): …`, `perf: …`,
    `docs: …`, `chore: …`.

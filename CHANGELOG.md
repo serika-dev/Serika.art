@@ -11,6 +11,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Features
 
 ### Changes
+- **Every artist in the Artists directory** — /artists now lists all 330,000+ artists, not just claimed profiles, with cover art from their newest posts, filters for claimed, verified and unclaimed artists, search, sorting by posts or A–Z, and an A–Z jump bar.
 
 ### Bug Fixes
 - **Android builds work again** — app releases and nightly builds failed at the Android SDK setup; GitHub releases now carry that version's changelog as their notes.
@@ -43,14 +44,12 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 - **Hide AI-generated posts by default** on listings, with a toggle to show them.
 - **Status and announcements** — a Better Stack status badge in the footer and incident announcements on the site.
 - **SerikaPlace banner** and a donation widget for the CDN bill.
-- **Admin panel** — a shared sidebar, a live dashboard and a full tags page with filters and sorting.
 - **Edit post details** — a full metadata editor with tag suggestions, rating and AI flag.
 - **Changelog and versions** — a What's new page at /changelog, the current version in the footer, and /api/version for the running build.
 
 ### Changes
 - **Serika Booru** — the site was rebranded, with new login, contact and DMCA pages in the Serika Accounts split-screen style.
 - **Tags use underscores everywhere**, and `-tag` in searches excludes a tag. Posts filters show exactly what is being searched.
-- **Staff ranks come from serika.moe** — moderators and admins are managed in one place.
 - **Serika Ads** — Serika's own native ad cards share ad slots 50/50 with ExoClick, keep working with uBlock Origin, and Serika+ subscribers see no ads.
 - **Post images** — about 1280px WebP samples by default, with the full-size original on demand.
 - **Bug reports and feature requests** from the contact page go to Serika Issues.
@@ -71,7 +70,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 - **The database moved from MongoDB to PostgreSQL**, with indexes for every listing.
 
 ### Security
-- **The API no longer returns deleted or unlisted posts**, and deleting a post without an uploader needs an admin.
+- **The API no longer returns deleted or unlisted posts**, and posts without an uploader can no longer be deleted through it by regular keys.
 - **AI training crawlers** (GPTBot, ClaudeBot, CCBot, Bytespider, Google-Extended and others) are blocked in robots.txt.
 - **Unlisted images** are excluded from every public API response.
 - **Known scraper ranges** are blocked, and the autotagger image runs a patched Pillow.

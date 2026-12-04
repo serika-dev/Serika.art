@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BadgeCheck, ChevronLeft, ChevronRight, Palette, Search } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, ChevronRight, Palette, Search, UserCheck, X } from 'lucide-react';
 import { query } from '@/lib/db';
 import { swrCached } from '@/lib/swrCache';
 import { displayTag } from '@/lib/seo';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
-  title: 'Artists – Verified Artist Profiles',
-  description: 'Browse artists who have claimed their profile on Serika.art: verified accounts, links, commissions and their artwork.',
+  title: 'Artists – Browse Every Artist on Serika Booru',
+  description:
+    'Browse every artist on Serika.art: search by name, filter claimed and verified artist profiles, and jump straight to their artwork.',
   alternates: { canonical: 'https://serika.art/artists' },
 };
 
@@ -16,105 +17,305 @@ interface Props {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
+type Status = 'all' | 'claimed' | 'verified' | 'unclaimed';
+type Sort = 'posts' | 'name';
+
 interface ArtistRow {
-  tag_name: string;
-  verified: boolean;
+  name: string;
+  count: number;
+  verified: boolean | null;
+  claimed_by_username: string | null;
   avatar_url: string | null;
   bio: string | null;
-  claimed_by_username: string | null;
-  post_count: number;
+  thumbs: string[] | null;
 }
 
-const PER_PAGE = 36;
+const PER_PAGE = 48;
+const MAX_PAGE = 500; // deeper than this, search or jump by letter
+const LETTERS = ['0', ...'abcdefghijklmnopqrstuvwxyz'];
+const STATUSES: { id: Status; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'claimed', label: 'Claimed' },
+  { id: 'verified', label: 'Verified' },
+  { id: 'unclaimed', label: 'Unclaimed' },
+];
 
-// Claimed artist profiles: a small table, cached and refreshed every 5 minutes
-async function claimedArtists(): Promise<ArtistRow[]> {
-  return swrCached('artists:claimed:v1', { freshSeconds: 300, maxAgeSeconds: 86400 }, async () => {
-    const res = await query<ArtistRow>(
-      `SELECT a.tag_name, a.verified, a.avatar_url, a.bio, a.claimed_by_username, t.count AS post_count
-       FROM artists a JOIN tags t ON t.id = a.tag_id
-       WHERE a.claimed_by_user_id IS NOT NULL
-       ORDER BY a.verified DESC, t.count DESC`
-    );
-    return res.rows;
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
+
+/** Wiki bios use DText ("h4. Title", [[links]], "text":url); show them as plain text. */
+const plainBio = (bio: string) =>
+  bio
+    .replace(/\bh[1-6]\.\s*/g, '')
+    .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (_, a, b) => (b || a).replace(/_/g, ' '))
+    .replace(/"([^"]+)":\S+/g, '$1')
+    .replace(/\[\/?(?:b|i|u|s|spoiler|quote|code|expand)[^\]]*\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+const fmt = (n: number) => Number(n).toLocaleString('en-US');
+
+/** Directory totals, refreshed every hour (counting 330k artist tags takes ~0.5 s). */
+async function directoryStats() {
+  return swrCached('artists:directory:stats:v1', { freshSeconds: 3600, maxAgeSeconds: 7 * 86400 }, async () => {
+    const [tags, profiles] = await Promise.all([
+      query<{ n: string }>(`SELECT COUNT(*) AS n FROM tags WHERE type = 'artist' AND count > 0`),
+      query<{ claimed: string; verified: string }>(
+        `SELECT COUNT(*) FILTER (WHERE a.claimed_by_user_id IS NOT NULL) AS claimed,
+                COUNT(*) FILTER (WHERE a.verified) AS verified
+         FROM artists a JOIN tags t ON t.id = a.tag_id WHERE t.count > 0`
+      ),
+    ]);
+    const all = Number(tags.rows[0]?.n) || 0;
+    const claimed = Number(profiles.rows[0]?.claimed) || 0;
+    return { all, claimed, verified: Number(profiles.rows[0]?.verified) || 0, unclaimed: Math.max(0, all - claimed) };
   });
 }
 
-const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || '';
-const initialOf = (name: string) => displayTag(name).trim()[0]?.toUpperCase() || '?';
+/** One page of artists with up to three covers each (their newest safe posts). Cached per filter for 10 minutes. */
+async function artistPage(o: { status: Status; sort: Sort; q: string; letter: string; page: number }) {
+  const key = `artists:directory:v1:${o.status}:${o.sort}:${o.letter}:${o.page}:${o.q}`;
+  return swrCached(key, { freshSeconds: 600, maxAgeSeconds: 86400 }, async () => {
+    const where = [`t.type = 'artist'`, `t.count > 0`];
+    const values: unknown[] = [];
+    if (o.status === 'claimed') where.push('a.claimed_by_user_id IS NOT NULL');
+    if (o.status === 'verified') where.push('a.verified = TRUE');
+    if (o.status === 'unclaimed') where.push('a.claimed_by_user_id IS NULL');
+    if (o.q) {
+      values.push(`%${o.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+      where.push(`t.name LIKE $${values.length} ESCAPE '\\'`);
+    }
+    if (o.letter === '0') where.push(`t.name !~ '^[a-z]'`);
+    else if (o.letter) {
+      values.push(o.letter, String.fromCharCode(o.letter.charCodeAt(0) + 1));
+      where.push(`t.name >= $${values.length - 1} AND t.name < $${values.length}`);
+    }
+    values.push(PER_PAGE + 1, (o.page - 1) * PER_PAGE);
+
+    const res = await query<ArtistRow>(
+      `SELECT t.name, t.count, a.verified, a.claimed_by_username, a.avatar_url, a.bio, c.thumbs
+       FROM tags t
+       LEFT JOIN artists a ON a.tag_id = t.id
+       LEFT JOIN LATERAL (
+         SELECT array_agg(x.thumbnail_url) AS thumbs FROM (
+           SELECT i.thumbnail_url FROM image_tags it
+           JOIN images i ON i.id = it.image_id
+           WHERE it.tag_id = t.id AND i.deleted = FALSE AND i.unlisted = FALSE AND i.rating = 'safe'
+           ORDER BY it.image_id DESC
+           LIMIT 3
+         ) x
+       ) c ON TRUE
+       WHERE ${where.join(' AND ')}
+       ORDER BY ${o.sort === 'name' ? 't.name' : 't.count DESC, t.name'}
+       LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      values
+    );
+    return { rows: res.rows.slice(0, PER_PAGE), hasNext: res.rows.length > PER_PAGE };
+  });
+}
+
+function Covers({ thumbs, name }: { thumbs: string[]; name: string }) {
+  if (thumbs.length === 0) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-violet-500/25 via-fuchsia-500/10 to-transparent">
+        <Palette className="h-8 w-8 text-violet-300/60" aria-hidden />
+      </div>
+    );
+  }
+  const [a, b, c] = thumbs;
+  /* eslint-disable @next/next/no-img-element */
+  return (
+    <div className={cn('grid h-full w-full gap-0.5', thumbs.length >= 2 ? 'grid-cols-[2fr_1fr]' : 'grid-cols-1')}>
+      <img src={a} alt={`Art by ${name}`} loading="lazy" decoding="async" className="h-full w-full object-cover text-transparent transition-transform duration-500 group-hover:scale-105" />
+      {b && (
+        <div className={cn('grid gap-0.5', c ? 'grid-rows-2' : 'grid-rows-1')}>
+          <img src={b} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover text-transparent" />
+          {c && <img src={c} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover text-transparent" />}
+        </div>
+      )}
+    </div>
+  );
+  /* eslint-enable @next/next/no-img-element */
+}
 
 export default async function ArtistsPage({ searchParams }: Props) {
   const params = await searchParams;
-  const q = first(params.q).trim().toLowerCase().slice(0, 80);
-  const page = Math.max(1, parseInt(first(params.page) || '1', 10) || 1);
+  const rawStatus = first(params.status) as Status;
+  const status: Status = STATUSES.some((s) => s.id === rawStatus) ? rawStatus : 'all';
+  const sort: Sort = first(params.sort) === 'name' ? 'name' : 'posts';
+  const q = first(params.q).trim().toLowerCase().replace(/\s+/g, '_').slice(0, 80);
+  const rawLetter = first(params.letter).toLowerCase();
+  const letter = LETTERS.includes(rawLetter) ? rawLetter : '';
+  const page = Math.min(MAX_PAGE, Math.max(1, parseInt(first(params.page) || '1', 10) || 1));
 
-  const all = await claimedArtists().catch(() => [] as ArtistRow[]);
-  const filtered = q ? all.filter((a) => displayTag(a.tag_name).toLowerCase().includes(q) || a.tag_name.includes(q)) : all;
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-  const current = Math.min(page, pages);
-  const shown = filtered.slice((current - 1) * PER_PAGE, current * PER_PAGE);
-  const verifiedCount = all.filter((a) => a.verified).length;
+  const [stats, result] = await Promise.all([
+    directoryStats().catch(() => ({ all: 0, claimed: 0, verified: 0, unclaimed: 0 })),
+    artistPage({ status, sort, q, letter, page }).catch(() => ({ rows: [] as ArtistRow[], hasNext: false })),
+  ]);
 
-  const href = (p: number) => {
+  const href = (over: Partial<{ status: Status; sort: Sort; q: string; letter: string; page: number }>) => {
+    const next = { status, sort, q, letter, page: 1, ...over };
     const sp = new URLSearchParams();
-    if (q) sp.set('q', q);
-    if (p > 1) sp.set('page', String(p));
+    if (next.status !== 'all') sp.set('status', next.status);
+    if (next.sort !== 'posts') sp.set('sort', next.sort);
+    if (next.q) sp.set('q', next.q);
+    if (next.letter) sp.set('letter', next.letter);
+    if (next.page > 1) sp.set('page', String(next.page));
     const s = sp.toString();
     return `/artists${s ? `?${s}` : ''}`;
   };
 
+  const counts: Record<Status, number> = stats;
+  const filtered = status !== 'all' || q || letter;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-8">
-        <h1 className="mb-2 text-3xl font-bold tracking-tight">Artists</h1>
-        <p className="text-muted-foreground">
-          {all.length.toLocaleString()} {all.length === 1 ? 'artist has' : 'artists have'} claimed their profile · {verifiedCount.toLocaleString()} verified.{' '}
-          Are you an artist? Open your artist page and claim it.
-        </p>
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12 lg:px-8">
+      {/* Header */}
+      <header className="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="mb-2 text-sm font-semibold text-violet-300">Directory</p>
+          <h1 className="text-4xl font-black tracking-tight sm:text-5xl">Artists</h1>
+          <p className="mt-3 max-w-xl text-muted-foreground">
+            {fmt(stats.all)} artists, from household names to someone&apos;s first upload. Search, filter, or jump to a letter.
+          </p>
+        </div>
+        <form action="/artists" className="relative w-full lg:w-96">
+          {status !== 'all' && <input type="hidden" name="status" value={status} />}
+          {sort !== 'posts' && <input type="hidden" name="sort" value={sort} />}
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            name="q"
+            defaultValue={q.replace(/_/g, ' ')}
+            placeholder={`Search ${fmt(stats.all)} artists…`}
+            aria-label="Search artists"
+            className="h-11 w-full rounded-xl border border-border/60 bg-card/60 pl-10 pr-10 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-violet-400/40"
+          />
+          {q && (
+            <Link href={href({ q: '' })} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:bg-card hover:text-foreground">
+              <X className="h-4 w-4" />
+            </Link>
+          )}
+        </form>
+      </header>
+
+      {/* Filters */}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <nav aria-label="Filter artists" className="flex flex-wrap gap-1.5">
+          {STATUSES.map((s) => {
+            const active = status === s.id;
+            return (
+              <Link
+                key={s.id}
+                href={href({ status: s.id })}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors',
+                  active ? 'border-foreground bg-foreground text-background' : 'border-border/60 text-muted-foreground hover:border-foreground/40 hover:text-foreground'
+                )}
+              >
+                {s.id === 'verified' && <BadgeCheck className={cn('h-3.5 w-3.5', active ? '' : 'text-sky-400')} aria-hidden />}
+                {s.id === 'claimed' && <UserCheck className={cn('h-3.5 w-3.5', active ? '' : 'text-violet-300')} aria-hidden />}
+                {s.label}
+                <span className={cn('tabular-nums text-xs', active ? 'text-background/70' : 'text-muted-foreground/70')}>{fmt(counts[s.id])}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="flex items-center gap-1 text-sm" role="group" aria-label="Sort">
+          <span className="mr-1 text-muted-foreground">Sort</span>
+          {(
+            [
+              ['posts', 'Most posts'],
+              ['name', 'A–Z'],
+            ] as [Sort, string][]
+          ).map(([id, label]) => (
+            <Link
+              key={id}
+              href={href({ sort: id })}
+              aria-current={sort === id ? 'true' : undefined}
+              className={cn('rounded-lg px-2.5 py-1 font-medium transition-colors', sort === id ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground')}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
       </div>
 
-      <form action="/artists" className="relative mb-6 max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Search artists…"
-          aria-label="Search artists"
-          className="h-10 w-full rounded-xl border border-border/50 bg-card/50 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-        />
-      </form>
+      {/* A–Z */}
+      <nav aria-label="Jump to letter" className="mb-8 flex gap-1 overflow-x-auto pb-1">
+        <Link
+          href={href({ letter: '' })}
+          className={cn('shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors', !letter ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground')}
+        >
+          Any
+        </Link>
+        {LETTERS.map((l) => (
+          <Link
+            key={l}
+            href={href({ letter: l })}
+            className={cn(
+              'w-7 shrink-0 rounded-md py-1 text-center font-mono text-xs font-semibold uppercase transition-colors',
+              letter === l ? 'bg-violet-500 text-white' : 'text-muted-foreground hover:bg-card hover:text-foreground'
+            )}
+          >
+            {l === '0' ? '#' : l}
+          </Link>
+        ))}
+      </nav>
 
-      {shown.length === 0 ? (
-        <div className="rounded-2xl border border-border/40 bg-card/50 py-16 text-center">
-          <Palette className="mx-auto mb-4 h-10 w-10 text-muted-foreground" />
-          <h2 className="mb-1 text-lg font-semibold">No artists found</h2>
-          <p className="text-muted-foreground">{q ? 'Try a different search.' : 'No artist has claimed a profile yet.'}</p>
+      {/* Grid */}
+      {result.rows.length === 0 ? (
+        <div className="flex flex-col items-center rounded-2xl border border-dashed border-border/60 px-6 py-16 text-center">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/15">
+            {status === 'claimed' || status === 'verified' ? <UserCheck className="h-6 w-6 text-violet-300" /> : <Palette className="h-6 w-6 text-violet-300" />}
+          </div>
+          <h2 className="font-semibold">
+            {status === 'claimed' || status === 'verified' ? `No ${status} artists${q || letter ? ' match' : ' yet'}` : 'No artists found'}
+          </h2>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            {status === 'claimed' || status === 'verified'
+              ? 'Artists can claim their page from their profile here to add links, a bio and a verified badge.'
+              : 'Try another spelling, or clear the filters.'}
+          </p>
+          {filtered && (
+            <Link href="/artists" className="mt-5 text-sm font-medium text-violet-300 hover:text-violet-200">
+              Show all artists
+            </Link>
+          )}
         </div>
       ) : (
-        <ul className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((a) => (
-            <li key={a.tag_name}>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+          {result.rows.map((a, i) => (
+            <li key={a.name}>
               <Link
-                href={`/artist/${encodeURIComponent(a.tag_name)}`}
-                className="group flex h-full items-start gap-4 rounded-2xl border border-border/40 bg-card/50 p-4 transition-all hover:border-primary/40 hover:bg-card"
+                href={`/artist/${encodeURIComponent(a.name)}`}
+                className="group block overflow-hidden rounded-2xl border border-border/40 bg-card/40 transition-all hover:-translate-y-0.5 hover:border-violet-400/40 hover:bg-card hover:shadow-xl hover:shadow-violet-500/5"
               >
-                {a.avatar_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={a.avatar_url} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-full border-2 border-border object-cover" />
-                ) : (
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-rose-500 to-violet-500 text-xl font-black text-white">
-                    {initialOf(a.tag_name)}
+                <div className="aspect-[16/10] overflow-hidden bg-muted">
+                  <Covers thumbs={(a.thumbs ?? []).filter(Boolean)} name={displayTag(a.name)} />
+                </div>
+                <div className="relative px-3.5 pb-3.5 pt-3 sm:px-4">
+                  {a.avatar_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={a.avatar_url}
+                      alt=""
+                      loading="lazy"
+                      className="absolute -top-6 left-3.5 h-11 w-11 rounded-full border-2 border-background object-cover sm:left-4"
+                    />
+                  )}
+                  <div className={cn(a.avatar_url && 'pt-5')}>
+                    <h2 className="flex items-center gap-1.5 font-semibold">
+                      <span className="truncate capitalize transition-colors group-hover:text-violet-200">{displayTag(a.name)}</span>
+                      {a.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-sky-400" aria-label="Verified" />}
+                    </h2>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <span className="tabular-nums">{fmt(a.count)} posts</span>
+                      {sort === 'posts' && !q && !letter && status === 'all' && page === 1 && i < 3 && (
+                        <span className="font-medium text-amber-300/90">#{i + 1}</span>
+                      )}
+                      {a.claimed_by_username && <span className="truncate">@{a.claimed_by_username}</span>}
+                    </p>
+                    {a.bio && plainBio(a.bio) && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{plainBio(a.bio)}</p>}
                   </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <h2 className="flex items-center gap-1.5 truncate font-bold capitalize transition-colors group-hover:text-primary">
-                    <span className="truncate">{displayTag(a.tag_name)}</span>
-                    {a.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-sky-400" aria-label="Verified" />}
-                  </h2>
-                  <p className="mt-0.5 text-xs font-semibold text-muted-foreground">
-                    {Number(a.post_count).toLocaleString()} works{a.claimed_by_username ? ` · @${a.claimed_by_username}` : ''}
-                  </p>
-                  {a.bio && <p className={cn('mt-2 line-clamp-2 text-sm text-muted-foreground')}>{a.bio.replace(/\s+/g, ' ')}</p>}
                 </div>
               </Link>
             </li>
@@ -122,25 +323,45 @@ export default async function ArtistsPage({ searchParams }: Props) {
         </ul>
       )}
 
-      {pages > 1 && (
-        <nav className="flex items-center justify-center gap-2" aria-label="Pagination">
+      {/* Paging */}
+      {(page > 1 || result.hasNext) && (
+        <nav className="mt-10 flex items-center justify-center gap-2" aria-label="Pagination">
           <Link
-            href={href(current - 1)}
-            aria-disabled={current <= 1}
-            className={cn('inline-flex h-9 items-center gap-1 rounded-lg border border-border/50 px-3 text-sm font-medium hover:bg-card', current <= 1 && 'pointer-events-none opacity-40')}
+            href={href({ page: page - 1 })}
+            aria-disabled={page <= 1}
+            className={cn('inline-flex h-10 items-center gap-1 rounded-xl border border-border/50 px-4 text-sm font-medium hover:bg-card', page <= 1 && 'pointer-events-none opacity-40')}
           >
             <ChevronLeft className="h-4 w-4" /> Previous
           </Link>
-          <span className="px-2 text-sm text-muted-foreground">Page {current} of {pages}</span>
+          <span className="px-3 text-sm tabular-nums text-muted-foreground">Page {page}</span>
           <Link
-            href={href(current + 1)}
-            aria-disabled={current >= pages}
-            className={cn('inline-flex h-9 items-center gap-1 rounded-lg border border-border/50 px-3 text-sm font-medium hover:bg-card', current >= pages && 'pointer-events-none opacity-40')}
+            href={href({ page: page + 1 })}
+            aria-disabled={!result.hasNext || page >= MAX_PAGE}
+            className={cn(
+              'inline-flex h-10 items-center gap-1 rounded-xl border border-border/50 px-4 text-sm font-medium hover:bg-card',
+              (!result.hasNext || page >= MAX_PAGE) && 'pointer-events-none opacity-40'
+            )}
           >
             Next <ChevronRight className="h-4 w-4" />
           </Link>
         </nav>
       )}
+      {page >= MAX_PAGE && result.hasNext && (
+        <p className="mt-3 text-center text-sm text-muted-foreground">Looking for someone further in? Search or jump to a letter.</p>
+      )}
+
+      {/* Claim CTA */}
+      <section className="mt-16 flex flex-col items-start gap-4 rounded-2xl border border-border/40 bg-gradient-to-br from-violet-500/10 via-transparent to-transparent p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+        <div>
+          <h2 className="text-lg font-semibold">Is one of these you?</h2>
+          <p className="mt-1 max-w-lg text-sm text-muted-foreground">
+            Open your artist page and claim it to add a bio, your links and commission info, and get a verified badge.
+          </p>
+        </div>
+        <Link href={href({ status: 'unclaimed', q: '', letter: '' })} className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-foreground px-4 py-2.5 text-sm font-semibold text-background hover:opacity-90">
+          Find your page <ChevronRight className="h-4 w-4" />
+        </Link>
+      </section>
     </div>
   );
 }
