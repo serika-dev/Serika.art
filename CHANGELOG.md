@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**278 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.2.1.
+**280 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.3.0.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -9,10 +9,8 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ## Unreleased
 
 ### Features
-- **More link types on artist profiles** — artist pages can now list Niconico, Instagram, TikTok, Facebook, VGen, Threads, Misskey, pixivFANBOX, Fantia, Ko-fi, BOOTH, DLsite, Ci-en, Twitch, Tumblr, lit.link and more, each with its own icon. Links show in a fixed order with the platform's name, and verified artists add them from an "Add a link" menu. In the API, `socials` on `GET /api/v1/artists/:name` can contain these new keys.
 
 ### Changes
-- **Profile pictures and banners for top artists** — most of the 50 top artists now have their own profile picture and banner, plus their full set of links.
 
 ### Bug Fixes
 
@@ -21,6 +19,18 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Security
 
 ### Removed
+
+---
+
+## v1.3.0 — 2026-12-04
+
+**Tag:** `v1.3.0` · **Commit:** `c49bc16`
+
+### Features
+- **More link types on artist profiles** — artist pages can now list Niconico, Instagram, TikTok, Facebook, VGen, Threads, Misskey, pixivFANBOX, Fantia, Ko-fi, BOOTH, DLsite, Ci-en, Twitch, Tumblr, lit.link and more, each with its own icon. Links show in a fixed order with the platform's name, and verified artists add them from an "Add a link" menu. In the API, `socials` on `GET /api/v1/artists/:name` can contain these new keys.
+
+### Changes
+- **Profile pictures and banners for top artists** — most of the 50 top artists now have their own profile picture and banner, plus their full set of links.
 
 ---
 
