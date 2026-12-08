@@ -123,7 +123,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       canonical: `https://serika.art/image/${image.sequentialId}`,
     },
     robots: {
-      index: true,
+      // Deleted and unlisted posts stay viewable by link but are not search results
+      index: !image.deleted && !image.unlisted,
       follow: true,
       'max-image-preview': 'large',
       'max-snippet': -1,

@@ -32,9 +32,9 @@ export const metadata: Metadata = {
     telephone: false,
   },
   metadataBase: new URL("https://serika.art"),
-  alternates: {
-    canonical: "https://serika.art",
-  },
+  // No site-wide canonical: every page that lacks its own would inherit this
+  // one and tell Google it is a duplicate of the home page. Pages set their own
+  // (the home page in app/page.tsx).
   openGraph: {
     type: "website",
     locale: "en_US",

@@ -13,6 +13,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Changes
 
 ### Bug Fixes
+- **Search engine indexing** — pages without their own canonical link no longer point search engines at the home page, the Android app page has its own title and description, and deleted posts are no longer offered to search engines.
 
 ### Performance
 
