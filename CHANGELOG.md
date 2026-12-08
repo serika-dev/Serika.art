@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**286 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.5.0.
+**286 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.5.1.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -13,13 +13,21 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Changes
 
 ### Bug Fixes
-- **Two-step verification in the Android app** — if your Serika Account has two-step verification on, signing in to the Android app now asks for the 6-digit code from your authenticator app (or a backup code) instead of failing. Passkey-only accounts get a clear message pointing to accounts.serika.dev.
 
 ### Performance
 
 ### Security
 
 ### Removed
+
+---
+
+## v1.5.1 — 2026-12-08
+
+**Tag:** `v1.5.1` · **Commit:** `d72b894`
+
+### Bug Fixes
+- **Two-step verification in the Android app** — if your Serika Account has two-step verification on, signing in to the Android app now asks for the 6-digit code from your authenticator app (or a backup code) instead of failing. Passkey-only accounts get a clear message pointing to accounts.serika.dev.
 
 ---
 
