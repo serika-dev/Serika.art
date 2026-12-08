@@ -1,6 +1,6 @@
 # Serika.art — Changelog
 
-**286 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.4.1.
+**286 commits** · Dec 8, 2025 – Dec 4, 2026 · v0.0.1 → v1.4.2.
 
 Every user-visible change lands under **Unreleased** first; `bun run release` turns it into a dated version. The website and the Android app share one version number.
 
@@ -13,13 +13,21 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Changes
 
 ### Bug Fixes
-- **Search engine indexing** — pages without their own canonical link no longer point search engines at the home page, the Android app page has its own title and description, and deleted posts are no longer offered to search engines.
 
 ### Performance
 
 ### Security
 
 ### Removed
+
+---
+
+## v1.4.2 — 2026-12-08
+
+**Tag:** `v1.4.2` · **Commit:** `96d9de4`
+
+### Bug Fixes
+- **Search engine indexing** — pages without their own canonical link no longer point search engines at the home page, the Android app page has its own title and description, and deleted posts are no longer offered to search engines.
 
 ---
 

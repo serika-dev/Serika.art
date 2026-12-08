@@ -15,8 +15,8 @@ android {
         applicationId = "art.serika.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.4.1"
+        versionCode = 32
+        versionName = "1.4.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
