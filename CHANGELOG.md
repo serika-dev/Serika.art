@@ -13,6 +13,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Changes
 
 ### Bug Fixes
+- **Two-factor sign-in** — if your Serika account has two-factor authentication on, signing in now asks for your authenticator code (or a backup code) instead of failing. The sign-in API endpoint `POST /api/auth/login` accepts `twoFactorCode` and returns a `code` field such as `TWO_FACTOR_REQUIRED` on errors.
 
 ### Performance
 

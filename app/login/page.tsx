@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, AlertCircle, Mail, Lock } from 'lucide-react';
+import { Loader2, AlertCircle, Mail, Lock, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AuthShell, authInputClass, authButtonClass, authIconClass } from '@/components/AuthShell';
 
@@ -16,6 +16,9 @@ function LoginForm() {
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Two-factor step: shown when accounts answers TWO_FACTOR_REQUIRED; email and password are kept
+  const [needs2fa, setNeeds2fa] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
 
   const returnUrl = searchParams.get('returnUrl') || '/';
 
@@ -53,11 +56,22 @@ function LoginForm() {
           password,
           rememberMe,
           productId: 'serika-art',
+          ...(needs2fa && twoFactorCode.trim() ? { twoFactorCode: twoFactorCode.trim() } : {}),
         }),
       });
 
       const loginData = await loginRes.json();
 
+      if (loginData.code === 'TWO_FACTOR_REQUIRED') {
+        setNeeds2fa(true);
+        setTwoFactorCode('');
+        return;
+      }
+      if (loginData.code === 'TWO_FACTOR_INVALID') {
+        setTwoFactorCode('');
+        setError("That code didn't work. Enter the current code from your authenticator app, or a backup code.");
+        return;
+      }
       if (!loginData.success) {
         throw new Error(loginData.error || 'Login failed');
       }
@@ -89,8 +103,17 @@ function LoginForm() {
     }
   };
 
+  const leave2fa = () => {
+    setNeeds2fa(false);
+    setTwoFactorCode('');
+    setError('');
+  };
+
   return (
-    <AuthShell title="Welcome Back" subtitle="Sign in with your Serika account">
+    <AuthShell
+      title={needs2fa ? 'Two-Factor Authentication' : 'Welcome Back'}
+      subtitle={needs2fa ? 'Enter the code from your authenticator app' : 'Sign in with your Serika account'}
+    >
       {error && (
         <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-400">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -99,48 +122,79 @@ function LoginForm() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="relative">
-          <div className={authIconClass}><Mail /></div>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            disabled={loading}
-            placeholder="Email address"
-            aria-label="Email address"
-            className={authInputClass}
-          />
-        </div>
+        {needs2fa ? (
+          <>
+            <p className="text-sm text-gray-300">
+              Signing in as <span className="font-semibold text-white">{email}</span>. Enter the 6-digit code
+              from your authenticator app, or one of your backup codes.
+            </p>
+            <div className="relative">
+              <div className={authIconClass}><ShieldCheck /></div>
+              <input
+                id="twoFactorCode"
+                type="text"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                autoFocus
+                maxLength={20}
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value)}
+                required
+                disabled={loading}
+                placeholder="123456 or XXXX-XXXX"
+                aria-label="Authentication code"
+                className={`${authInputClass} tracking-[0.2em]`}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="relative">
+              <div className={authIconClass}><Mail /></div>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                disabled={loading}
+                placeholder="Email address"
+                aria-label="Email address"
+                className={authInputClass}
+              />
+            </div>
 
-        <div className="relative">
-          <div className={authIconClass}><Lock /></div>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            disabled={loading}
-            placeholder="Password"
-            aria-label="Password"
-            className={authInputClass}
-          />
-        </div>
+            <div className="relative">
+              <div className={authIconClass}><Lock /></div>
+              <input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                disabled={loading}
+                placeholder="Password"
+                aria-label="Password"
+                className={authInputClass}
+              />
+            </div>
 
-        <label htmlFor="remember" className="flex cursor-pointer select-none items-center gap-3 text-sm text-gray-300">
-          <Checkbox
-            id="remember"
-            checked={rememberMe}
-            onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-            disabled={loading}
-            className="rounded-[4px] border-gray-600"
-          />
-          Remember me for 30 days
-        </label>
+            <label htmlFor="remember" className="flex cursor-pointer select-none items-center gap-3 text-sm text-gray-300">
+              <Checkbox
+                id="remember"
+                checked={rememberMe}
+                onCheckedChange={(checked) => setRememberMe(checked as boolean)}
+                disabled={loading}
+                className="rounded-[4px] border-gray-600"
+              />
+              Remember me for 30 days
+            </label>
+          </>
+        )}
 
         <button type="submit" disabled={loading} className={authButtonClass}>
           {loading ? (
@@ -149,9 +203,21 @@ function LoginForm() {
               Signing in…
             </>
           ) : (
-            'Sign In'
+            needs2fa ? 'Verify and Sign In' : 'Sign In'
           )}
         </button>
+
+        {needs2fa && (
+          <button
+            type="button"
+            onClick={leave2fa}
+            disabled={loading}
+            className="mx-auto flex items-center gap-2 text-sm text-gray-400 transition-colors hover:text-white disabled:opacity-60"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </button>
+        )}
       </form>
 
       <div className="mt-6 space-y-4 text-center text-sm">

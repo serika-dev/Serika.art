@@ -9,7 +9,9 @@ const ACCOUNTS_INTERNAL_KEY = process.env.ACCOUNTS_INTERNAL_KEY!;
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password, rememberMe = true } = await request.json();
+    const { email, password, rememberMe = true, twoFactorCode } = await request.json();
+    // A 6-digit authenticator code or a XXXX-XXXX backup code; accounts normalises the format
+    const code = typeof twoFactorCode === 'string' && twoFactorCode.trim() ? twoFactorCode.trim() : undefined;
 
     if (!email || !password) {
       return NextResponse.json(
@@ -23,18 +25,27 @@ export async function POST(request: NextRequest) {
     try {
       accountsResponse = await axios.post(
         `${ACCOUNTS_URL}/api/auth/login`,
-        { email, password, rememberMe, productId: 'serika-art' },
+        { email, password, rememberMe, productId: 'serika-art', ...(code ? { twoFactorCode: code } : {}) },
         { headers: { 'Content-Type': 'application/json' } }
       );
     } catch (error: any) {
       const status = error.response?.status || 500;
       const message = error.response?.data?.error || error.response?.data?.message || 'Login failed';
-      return NextResponse.json({ success: false, error: message }, { status });
+      // Pass accounts' error code on (TWO_FACTOR_REQUIRED, TWO_FACTOR_INVALID, EMAIL_NOT_VERIFIED, ...)
+      const errorCode = typeof error.response?.data?.code === 'string' ? error.response.data.code : undefined;
+      return NextResponse.json(
+        { success: false, error: message, ...(errorCode ? { code: errorCode } : {}) },
+        { status }
+      );
     }
 
     if (!accountsResponse.data.success || !accountsResponse.data.token) {
       return NextResponse.json(
-        { success: false, error: accountsResponse.data.error || 'Login failed' },
+        {
+          success: false,
+          error: accountsResponse.data.error || 'Login failed',
+          ...(accountsResponse.data.code ? { code: accountsResponse.data.code } : {}),
+        },
         { status: 401 }
       );
     }
