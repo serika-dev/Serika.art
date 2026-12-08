@@ -40,5 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 renamed-danbooru-files.log
+renamed-danbooru-files.cursor
 users-created-at-backup.json
 users-created-at-backup.*.json
