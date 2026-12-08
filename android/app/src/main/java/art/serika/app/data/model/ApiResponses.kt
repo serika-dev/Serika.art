@@ -1,5 +1,7 @@
 package art.serika.app.data.model
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -51,7 +53,9 @@ data class LoginResponse(
     val success: Boolean,
     val user: LoginUser? = null,
     val token: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    /** Serika Accounts error code, e.g. TWO_FACTOR_REQUIRED, TWO_FACTOR_INVALID, PASSKEY_REQUIRED */
+    val code: String? = null
 )
 
 @Serializable
@@ -64,10 +68,14 @@ data class LoginUser(
 )
 
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class LoginRequest(
     val email: String,
     val password: String,
-    val rememberMe: Boolean = true
+    val rememberMe: Boolean = true,
+    /** Authenticator or backup code, sent only on the two-step verification retry */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val twoFactorCode: String? = null
 )
 
 @Serializable

@@ -105,4 +105,16 @@
     <!-- Misc -->
     <string name="posts_count">%d posts</string>
     <string name="verified">Verified</string>
+    
+    <!-- Sign-in: two-step verification -->
+    <string name="login_2fa_title">Two-step verification</string>
+    <string name="login_2fa_hint">Enter the 6-digit code from your authenticator app, or a backup code.</string>
+    <string name="login_2fa_signing_in_as">Signing in as %1$s</string>
+    <string name="login_2fa_code_label">Verification code</string>
+    <string name="login_2fa_code_placeholder">123456 or ABCD-1234</string>
+    <string name="login_2fa_verify">Verify and sign in</string>
+    <string name="login_2fa_back">Back</string>
+    <string name="login_2fa_invalid">That code didn\'t work. Try again.</string>
+    <string name="login_passkey_required">This Serika Account signs in with a passkey. Passkeys only work on accounts.serika.dev, so sign in there in your browser, or sign in here with an API key.</string>
+    <string name="login_open_accounts">Open accounts.serika.dev</string>
 </resources>

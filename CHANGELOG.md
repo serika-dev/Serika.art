@@ -13,6 +13,7 @@ Every user-visible change lands under **Unreleased** first; `bun run release` tu
 ### Changes
 
 ### Bug Fixes
+- **Two-step verification in the Android app** — if your Serika Account has two-step verification on, signing in to the Android app now asks for the 6-digit code from your authenticator app (or a backup code) instead of failing. Passkey-only accounts get a clear message pointing to accounts.serika.dev.
 
 ### Performance
 
