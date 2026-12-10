@@ -278,7 +278,7 @@ async function importSinglePost(post: DanbooruPost): Promise<ImportResult> {
           nextSequentialId,
           mainUrl,
           thumbnailUrl,
-          `danbooru-${post.id}.${post.file_ext}`,
+          mainUrl.split('/').pop(), // the stored <uuid>.<ext> name; the Danbooru id lives in metadata.danbooruId
           post.file_size || 0,
           width,
           height,
